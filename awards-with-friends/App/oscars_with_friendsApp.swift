@@ -13,6 +13,7 @@ import GoogleSignIn
 struct oscars_with_friendsApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var authService: AuthService
+    @State private var versionGate: AppVersionGate
 
     init() {
         let firebasePlistName: String = {
@@ -36,16 +37,25 @@ struct oscars_with_friendsApp: App {
         }
 
         _authService = State(initialValue: AuthService())
+
+        // Minimum-version gate: listens to config/appVersions for the app's lifetime so a forced
+        // update takes effect within seconds, even while the app is in the foreground.
+        let gate = AppVersionGate()
+        gate.start()
+        _versionGate = State(initialValue: gate)
     }
     
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environment(authService)
-                .task {
-                    await EventTypeCache.shared.load()
-                }
+            // The gate sits above navigation and auth so a forced update also covers the login screen.
+            AppVersionGateView(gate: versionGate) {
+                ContentView()
+                    .environment(authService)
+                    .task {
+                        await EventTypeCache.shared.load()
+                    }
+            }
         }
     }
 }

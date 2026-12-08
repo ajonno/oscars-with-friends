@@ -32,7 +32,8 @@ awards-with-friends/
 │   ├── CloudFunctionsService.swift
 │   ├── StoreService.swift
 │   ├── ConfigService.swift
-│   └── NotificationService.swift
+│   ├── NotificationService.swift
+│   └── AppVersionGate.swift        # Minimum-version / force-update gate
 └── Views/
     ├── Auth/
     ├── Home/
@@ -665,6 +666,35 @@ private(set) var isLoaded = false
 - If true, requires IAP purchase
 
 ---
+
+### AppVersionGate (`Services/AppVersionGate.swift`, `Views/AppVersionGateView.swift`)
+
+**Responsibilities**:
+- Minimum supported app version check driven by the web admin (Settings → Minimum App Version)
+- Full-screen blocking "Update required" screen when **Force update** is ticked
+- Dismissible "Update available" alert otherwise (once per launch per `minimumVersion`)
+
+**Firestore Document**: `/config/appVersions` (readable without authentication)
+```javascript
+{
+  ios:     { minimumVersion: "1.4.0", forceUpdate: false, storeUrl: "" },
+  android: { minimumVersion: "1.4.0", forceUpdate: false, storeUrl: "" },
+  updatedAt: Timestamp,
+  updatedBy: string
+}
+```
+
+**Behaviour**:
+- Compares `CFBundleShortVersionString` against `ios.minimumVersion` (build number ignored).
+  Parts are compared numerically with zero right-padding: `1.4 == 1.4.0`, `1.10.0 > 1.9.3`.
+  Unparsable input on either side counts as up to date, so bad data never locks users out.
+- A snapshot listener is attached in `oscars_with_friendsApp.init` and kept alive for the app's
+  lifetime, so lowering the minimum or unticking Force update unblocks the app without a restart.
+  Listener errors / offline keep the last known state.
+- Missing document, missing `ios` map or empty `minimumVersion` = no prompt.
+- `storeUrl` falls back to `https://apps.apple.com/app/id1638720136` when empty.
+- `AppVersionGateView` wraps `ContentView` above navigation and auth, so the forced screen also
+  covers the login screen. Unit tests: `Tests/AppVersionGateTests.swift`.
 
 ### NotificationService (`Services/NotificationService.swift`)
 

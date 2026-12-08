@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EFC5D0022F16E00000555555 /* AppVersionGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC5D0012F16E00000555555 /* AppVersionGate.swift */; };
+		EFC5D0042F16E00000555555 /* AppVersionGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC5D0032F16E00000555555 /* AppVersionGateView.swift */; };
+		EFC5D0072F16E00000555555 /* AppVersionGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC5D0062F16E00000555555 /* AppVersionGateTests.swift */; };
 		EF368C5B2F068D3B00612459 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = EF368C5A2F068D3B00612459 /* Kingfisher */; };
 		EF368C5D2F07619800612459 /* EventType.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF368C5C2F07619800612459 /* EventType.swift */; };
 		EF8896652F08AB9200A7DADF /* StoreService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF8896642F08AB9200A7DADF /* StoreService.swift */; };
@@ -54,7 +57,21 @@
 		EFEEBD492F0683060072649D /* CeremoniesListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFEEBD452F0683060072649D /* CeremoniesListView.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		EFC5D0102F16E00000555555 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = EFEEBCCF2F066F9F0072649D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = EFEEBCD62F066F9F0072649D;
+			remoteInfo = "awards-with-friends";
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		EFC5D0012F16E00000555555 /* AppVersionGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionGate.swift; sourceTree = "<group>"; };
+		EFC5D0032F16E00000555555 /* AppVersionGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionGateView.swift; sourceTree = "<group>"; };
+		EFC5D0062F16E00000555555 /* AppVersionGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionGateTests.swift; sourceTree = "<group>"; };
+		EFC5D0092F16E00000555555 /* awards-with-friendsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "awards-with-friendsTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF368C5C2F07619800612459 /* EventType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventType.swift; sourceTree = "<group>"; };
 		EF8896632F08AB9200A7DADF /* ConfigService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigService.swift; sourceTree = "<group>"; };
 		EF8896642F08AB9200A7DADF /* StoreService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreService.swift; sourceTree = "<group>"; };
@@ -114,6 +131,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EFC5D00B2F16E00000555555 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -132,6 +156,7 @@
 				EFEEBCFB2F06704A0072649D /* Services */,
 				EFEEBD0F2F06704A0072649D /* Views */,
 				EFEEBD362F06757A0072649D /* Frameworks */,
+				EFC5D0052F16E00000555555 /* Tests */,
 				EFEEBCD82F066F9F0072649D /* Products */,
 			);
 			sourceTree = "<group>";
@@ -140,6 +165,7 @@
 			isa = PBXGroup;
 			children = (
 				EFEEBCD72F066F9F0072649D /* awards-with-friends.app */,
+				EFC5D0092F16E00000555555 /* awards-with-friendsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -171,6 +197,7 @@
 			isa = PBXGroup;
 			children = (
 				EFA2B0002F12B00000222222 /* AppUpdateService.swift */,
+				EFC5D0012F16E00000555555 /* AppVersionGate.swift */,
 				EF8896632F08AB9200A7DADF /* ConfigService.swift */,
 				EF8896642F08AB9200A7DADF /* StoreService.swift */,
 				EFEEBCF72F06704A0072649D /* AuthService.swift */,
@@ -239,6 +266,7 @@
 			isa = PBXGroup;
 			children = (
 				EFA2B0022F12B00000222222 /* AppUpdateBanner.swift */,
+				EFC5D0032F16E00000555555 /* AppVersionGateView.swift */,
 				EFEEBD472F0683060072649D /* Ceremonies */,
 				EFEEBCFF2F06704A0072649D /* Auth */,
 				EFEEBD022F06704A0072649D /* Categories */,
@@ -265,6 +293,14 @@
 				EFEEBD462F0683060072649D /* CeremonyDetailView.swift */,
 			);
 			path = Ceremonies;
+			sourceTree = "<group>";
+		};
+		EFC5D0052F16E00000555555 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				EFC5D0062F16E00000555555 /* AppVersionGateTests.swift */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -297,6 +333,26 @@
 			productReference = EFEEBCD72F066F9F0072649D /* awards-with-friends.app */;
 			productType = "com.apple.product-type.application";
 		};
+		EFC5D0082F16E00000555555 /* awards-with-friendsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EFC5D00D2F16E00000555555 /* Build configuration list for PBXNativeTarget "awards-with-friendsTests" */;
+			buildPhases = (
+				EFC5D00A2F16E00000555555 /* Sources */,
+				EFC5D00B2F16E00000555555 /* Frameworks */,
+				EFC5D00C2F16E00000555555 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				EFC5D0112F16E00000555555 /* PBXTargetDependency */,
+			);
+			name = "awards-with-friendsTests";
+			packageProductDependencies = (
+			);
+			productName = "awards-with-friendsTests";
+			productReference = EFC5D0092F16E00000555555 /* awards-with-friendsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -309,6 +365,10 @@
 				TargetAttributes = {
 					EFEEBCD62F066F9F0072649D = {
 						CreatedOnToolsVersion = 26.2;
+					};
+					EFC5D0082F16E00000555555 = {
+						CreatedOnToolsVersion = 26.2;
+						TestTargetID = EFEEBCD62F066F9F0072649D;
 					};
 				};
 			};
@@ -333,6 +393,7 @@
 			projectRoot = "";
 			targets = (
 				EFEEBCD62F066F9F0072649D /* awards-with-friends */,
+				EFC5D0082F16E00000555555 /* awards-with-friendsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -349,6 +410,13 @@
 				);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EFC5D00C2F16E00000555555 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -357,6 +425,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				EFA2B0012F12B00000222222 /* AppUpdateService.swift in Sources */,
+				EFC5D0022F16E00000555555 /* AppVersionGate.swift in Sources */,
+				EFC5D0042F16E00000555555 /* AppVersionGateView.swift in Sources */,
 				EFA2B0032F12B00000222222 /* AppUpdateBanner.swift in Sources */,
 				EFEEBD152F06704A0072649D /* CompetitionDetailView.swift in Sources */,
 				EFEEBD162F06704A0072649D /* AuthService.swift in Sources */,
@@ -391,7 +461,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EFC5D00A2F16E00000555555 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EFC5D0072F16E00000555555 /* AppVersionGateTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EFC5D0112F16E00000555555 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = EFEEBCD62F066F9F0072649D /* awards-with-friends */;
+			targetProxy = EFC5D0102F16E00000555555 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		EFEEBCE02F066FA00072649D /* Debug */ = {
@@ -785,6 +871,84 @@
 				};
 				name = "Release-Dev";
 			};
+		EFC5D00E2F16E00000555555 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MP6ZFBJ4X3;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aamsco.awardswithfriendsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/awards-with-friends.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/awards-with-friends";
+			};
+			name = Debug;
+		};
+		EFC5D00F2F16E00000555555 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MP6ZFBJ4X3;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aamsco.awardswithfriendsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/awards-with-friends.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/awards-with-friends";
+			};
+			name = Release;
+		};
+		EFC5D0122F16E00000555555 /* "Debug-Dev" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MP6ZFBJ4X3;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aamsco.awardswithfriendsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "FIREBASE_DEV $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/awards-with-friends.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/awards-with-friends";
+			};
+			name = "Debug-Dev";
+		};
+		EFC5D0132F16E00000555555 /* "Release-Dev" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MP6ZFBJ4X3;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.6;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aamsco.awardswithfriendsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "FIREBASE_DEV $(inherited)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/awards-with-friends.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/awards-with-friends";
+			};
+			name = "Release-Dev";
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -810,6 +974,17 @@
 				defaultConfigurationIsVisible = 0;
 				defaultConfigurationName = Release;
 			};
+		EFC5D00D2F16E00000555555 /* Build configuration list for PBXNativeTarget "awards-with-friendsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EFC5D00E2F16E00000555555 /* Debug */,
+				EFC5D00F2F16E00000555555 /* Release */,
+				EFC5D0122F16E00000555555 /* Debug-Dev */,
+				EFC5D0132F16E00000555555 /* Release-Dev */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
