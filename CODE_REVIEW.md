@@ -1,0 +1,260 @@
+# Code review: Awards With Friends iOS app
+
+Reviewed at `develop` (`3bb24e2`, version 1.4.0 build 18) plus the force-update branch. Every Swift
+source file, the Xcode project, schemes, plists, entitlements and docs were read. Where a finding
+depends on the backend, the Firestore rules in `ajonno/awardswithfriends-react` (`firestore.rules`)
+were checked too; note that the copy of that repo available to this review predates the canonical
+`ceremonyVotes` collection, so rules for it must be verified against what is actually deployed.
+
+## Overall assessment
+
+The app is small (about 6k lines), idiomatic SwiftUI with `@Observable` services, and its write path
+is sound: every mutation (votes, joining, leaving, inactivating, account deletion) goes through Cloud
+Functions, so the client cannot forge votes. The main weaknesses are on the read side and in
+lifecycle handling: several Firestore listeners are started in unstructured `Task {}` blocks or
+appended to a never-pruned array and therefore live for the whole app session, one leaderboard
+stream downloads every participant's picks while voting is still open, and `error` state is captured
+in five views but rendered in none, so failures surface as spinners or misleading empty states. The
+security posture depends heavily on Firestore rules that, as last seen, let any signed-in user read
+all invite codes and update their own `score`. There are no tests apart from the new version-gate
+tests, several dead subsystems (StoreKit paywall, the iTunes update banner now superseded by the
+Firestore gate, XcodeGen `project.yml`), and documentation that describes features that do not
+exist. None of this is hard to fix; the list below is ordered so the top items close the real holes.
+
+## Findings
+
+### Critical
+
+**C1. Any signed-in user can edit their own leaderboard score (rules).**
+`awardswithfriends-react/firestore.rules:97-100` (participants subcollection) grants
+`allow update: if isOwner(userId)` with no field restriction, and `Participant.swift:9` shows
+`score` lives on that same document. A user can run one Firestore write from a jailbroken device
+or a script using their own ID token and set `score` to any value; both leaderboards
+(`LeaderboardView.swift:281-285`, `LeaderboardDisplayView.swift`) display it. Fix: remove client
+update rights on participants entirely (the app never writes them; `lastVotedAt` is set by the
+`castCeremonyVote` function) or restrict with
+`request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastVotedAt'])`.
+Also make sure the same hole does not exist for `ceremonyVotes` (not visible in the rules copy
+reviewed).
+
+**C2. Invite codes are enumerable by any signed-in user (rules).**
+`firestore.rules:118-123` lets any authenticated user read `inviteCodes/{code}` and
+`firestore.rules:81-84` lets them read every competition document, including `inviteCode`
+(`Competition.swift:18`). A client-side `getDocuments()` on either collection lists every code, so
+a stranger can join any competition and see its members. The app only ever needs the code
+server-side (`CloudFunctionsService.swift:46-48`). Fix: `allow read: if false` on `inviteCodes`,
+restrict competition reads to participants (`isParticipant(competitionId)`) and have
+`joinCompetition` look the code up with the Admin SDK (it already does).
+
+### High
+
+**H1. Config document is not readable before login, so the forced-update screen cannot cover the login screen yet.**
+`AppVersionGate.swift:77-96` listens to `config/appVersions` at app start, but
+`firestore.rules:149-151` requires `isAuthenticated()` for `config/*`. Signed-out users get a
+permission-denied error, which the gate deliberately treats as "keep last state", so a forced
+update is only enforced for signed-in users. Fix in the web repo: add
+`match /config/appVersions { allow read: if true; }` ahead of the general `config` rule (the
+document contains nothing sensitive) and deploy it before relying on the gate.
+
+**H2. Leaderboard downloads every participant's picks while voting is still open.**
+`LeaderboardView.swift:166-168` always runs `loadCompetitionVotes()`, which subscribes to
+`FirestoreService.competitionVotesStream` (`FirestoreService.swift:321-399`): one `participants`
+listener plus one `ceremonyVotes` listener per 30 participants, returning every vote of every
+participant. The result is only used by replay mode, which is disabled
+(`LeaderboardView.swift:7`). Consequences: anyone in a competition can read friends' picks before
+the ceremony by opening the leaderboard with a proxy, and each leaderboard visit costs
+N participants x categories document reads and re-reads them on every participant change
+(`FirestoreService.swift:348-350` tears down and rebuilds all listeners). Fix: subscribe only when
+`isReplayFeatureEnabled && replayState.isEnabled`, and in rules deny reading other users'
+`ceremonyVotes` until the related categories are locked, or serve the aggregated picks via a
+callable function once voting closes.
+
+**H3. Ceremony detail screen leaks three Firestore listeners every time it is opened.**
+`CeremonyDetailView.swift:132-184` starts three unstructured `Task {}` blocks inside `.task`.
+Cancelling the `.task` when the view disappears does not cancel them, and each `for try await`
+loop never ends, so the categories, votes and competitions listeners (the last one fans out to a
+listener per competition) stay alive for the life of the process and keep writing to the dead
+view's `@State`. Every open of a ceremony adds another set. Fix: use three sibling `.task {}`
+modifiers (as `LeaderboardView` does) or `async let` / `withTaskGroup` inside the single `.task`
+so cancellation propagates and `onTermination` removes the listeners.
+
+**H4. Force-unwrapped document IDs can crash.**
+`CompetitionDetailView.swift:210` and `:226` use `competition.id!`. `id` is `@DocumentID` and
+optional by construction; a competition decoded from a preview or a future code path with a nil
+ID crashes on "Leave" or "Set Inactive". Fix: `guard let competitionId = competition.id else {
+error = ...; return }` and show the error (see H6).
+
+**H5. Competitions the user left can reappear, and the list is not refreshed when they leave.**
+`FirestoreService.swift:160-165` removes a left competition from the `competitions` dictionary
+but does not `yield`, so the UI keeps showing it until an unrelated event fires. Worse, the
+per-competition listener created at `:169-186` is never removed for removed IDs (only appended to
+`competitionListeners`), so the next update to that competition document re-inserts it into the
+dictionary and yields it back into the user's list. Fix: keep listeners in a `[String:
+ListenerRegistration]`, remove and delete the entry for `removedIds`, and `yield` the sorted list
+after removal. Apply the same pattern to the vote streams.
+
+**H6. Errors are captured but never shown; failures look like empty states.**
+`HomeView.swift:20`, `CeremoniesListView.swift:7`, `CeremonyDetailView.swift:20`,
+`LeaderboardView.swift:21` and `CategoryViewSheet` (`CeremonyDetailView.swift:283`, this one is
+shown) each store `error`. In the first four it is written on failure and read nowhere, so a
+permission error or index-missing error renders "No Competitions" / "No Ceremonies" or an endless
+spinner (`LeaderboardView.swift:76` keeps `isLoading` true if the participants stream throws
+before yielding; `CeremonyDetailView.swift:143-144` clears loading but shows "No Categories").
+Fix: a shared `ErrorStateView` with a Retry action, used wherever `error != nil`.
+
+**H7. Listener bookkeeping in `FirestoreService` grows without bound and has a start/stop race.**
+Every stream appends to `self.listeners` (`FirestoreService.swift:90,197,237,284,385,387,432,
+468,514`) but `onTermination` never removes the entry, and `removeAllListeners()` is only called
+from `deinit` of a singleton that never deinitialises. Each registration is small, but it means the
+array is a dead structure and that the comment "removeAllListeners on sign out" can never work.
+In `myVotesStream` (`:256-294`) and `competitionVotesStream` (`:323-397`) the listener is
+assigned after an `await`; if the consumer cancels first, `onTermination` runs with
+`listener == nil`, then the Task continues and attaches a listener nobody will ever remove.
+`:387` appends `voteListeners` while it is still empty. Fix: drop the array (the streams already own
+their registrations), and after each `await` check `Task.isCancelled` before attaching.
+
+### Medium
+
+**M1. Winner display ignores the new multi-winner model.**
+`Category.swift:54-56` now defines `hasWinner` from `correctNomineeIds`, but `winner`
+(`Category.swift:60-63`) still resolves only `winnerId`. `CeremonyDetailView.swift:224` and
+`:334` use `category.winner`, so a category whose winners are stored only in `correctNomineeIds`
+shows a trophy icon with no name, and ties show only the first winner. Fix: derive the row and
+sheet from `resolvedCorrectNomineeIds` (as `ReplayScoring.winnerNames` already does) and move
+that helper onto `Category`.
+
+**M2. FCM token is only uploaded when it rotates, and is logged.**
+`AppDelegate.swift:78-90` sends the token to `updateFcmToken` whenever the Messaging delegate
+fires, which is typically at launch, before sign-in; the callable then fails (`print` only) and the
+token is not resent after the user signs in, so push notifications silently never arrive for a user
+who signed in during that launch. The token is also printed at `:80`. Fix: on auth state change to
+signed-in, call `Messaging.messaging().token()` and upload; drop the log. `NotificationService
+.getCurrentToken()` (`NotificationService.swift:49`) already exists for this and is unused.
+
+**M3. Forced-update overlay does not cover modals that are already presented.**
+`AppVersionGateView.swift:50-61` (new code) uses a root `ZStack` as specified. SwiftUI sheets
+and full-screen covers (vote sheet, trailer player, invite sheets, paywall) are presented in a
+separate presentation layer above the root view, so if Force update flips on while one is open
+the modal stays interactive even though the content underneath is disabled. Fix: present the
+`ForcedUpdateScreen` in its own `UIWindow` at `.alert + 1` level, or have the gate dismiss
+presentations via an environment flag before showing the overlay.
+
+**M4. Home list re-subscribes and flashes a spinner after every sheet.**
+`HomeView.swift:156-165` and `:179` regenerate `refreshTrigger` when the Create or Join sheet
+closes, cancelling and recreating the live `myCompetitionsStream` (and all nested listeners) even
+though the stream already delivers the new competition. It also sets `isLoading = true`, so the
+list disappears behind a spinner for a moment. Fix: remove `refreshTrigger`; the stream is live.
+
+**M5. `isAuthenticated`-only reads expose more than the UI shows.**
+Hidden ceremonies/categories (`CeremoniesListView.swift:17`, `FirestoreService.swift:80`),
+blocked participants (`FirestoreService.swift:232,344`) and inactive competitions
+(`HomeView.swift:63`) are all filtered on the client after download. Anything "hidden" or
+"blocked" is still readable by any signed-in user with the same rules. Fix: filter server-side in
+queries (`whereField("hidden", isEqualTo: false)` needs the field to be present, so backfill it) and
+mirror the restriction in rules.
+
+**M6. `AuthService.errorMessage` is never cleared and drives control flow.**
+`AuthService.swift:46,60,64,73,81,92,102,117` set the message but nothing resets it. The same
+message is rendered on both `LoginView.swift:139` and `SignUpView.swift:106`, so an Apple sign-in
+failure is still shown on the sign-up sheet, and `SignUpView.swift:84` decides whether to dismiss
+based on whether any earlier error is still set. Fix: clear `errorMessage` at the start of each
+auth method, or return `Result`/throw and let each view own its error.
+
+**M7. Retroactive `Identifiable` conformance on `String`.**
+`CeremonyDetailView.swift:4-6` declares `extension String: @retroactive Identifiable`, a global
+conformance that will clash at link time if any dependency adds the same one (YouTubePlayerKit,
+Kingfisher and Firebase are all plausible). Fix: wrap the trailer ID in a small `struct
+TrailerID: Identifiable` or use `.sheet(isPresented:)`.
+
+**M8. Accessibility: tappable rows and dismissals that VoiceOver cannot operate.**
+`HomeView.swift:265-270` makes the whole card tappable with `onTapGesture` (no button trait, two
+nested real buttons inside), `CeremonyDetailView.swift:669` selects nominees with `onTapGesture`
+and no `isSelected` trait, `LeaderboardDisplayView.swift:115` dismisses only by tapping
+anywhere, and icon-only toolbar buttons (`person.2`, `plus`, `tv`, `xmark`) have no
+`accessibilityLabel`. Fix: use `Button` with `.buttonStyle(.plain)`, add
+`.accessibilityAddTraits(.isSelected)` for the chosen nominee, give the display view an explicit
+Close button, and label icon buttons.
+
+**M9. No reproducible dependency resolution.**
+`.gitignore:19` ignores `Package.resolved`, and all four packages use `upToNextMajorVersion`
+(`project.pbxproj` package references), so two developers or CI can build different Firebase /
+Kingfisher versions. Fix: commit `Package.resolved`.
+
+**M10. Test coverage.**
+Before this branch the project had no test target. `Tests/AppVersionGateTests.swift` now covers the
+version gate; nothing covers `FirestoreService` stream merging (H5), `ReplayScoring`,
+`Category.resolvedCorrectNomineeIds`, or `CompetitionStatus`/sorting logic in `HomeView`. Fix:
+extract the pure pieces (sorting, filtering, scoring) into testable types and add tests; consider a
+Firestore emulator target for the stream logic.
+
+### Low
+
+**L1. Dead and duplicated code.**
+`StoreService`, `PaywallView`, `products.storekit` and `ConfigService.requiresPaymentForCompetitions`
+are inert because `StoreService.swift:15-18` hard-codes access to `true`. `AppUpdateService` /
+`AppUpdateBanner` (iTunes lookup) now overlaps with the Firestore gate and is kicked off from two
+places (`HomeView.swift:183`, `CeremoniesListView.swift:78`), which can run two lookups
+concurrently on first launch. Unused: `FirestoreService.competition(id:)` (`:206`),
+`myVotesStream` (`:247`), `currentCeremony()` (`:478`), `NotificationService.getCurrentToken`,
+`HomeView.isCompetitionTappable` (`:77`, always true), `Vote.isCorrect`, `project.yml` (stale
+XcodeGen manifest with a different bundle ID and Firebase 11). Fix: delete, or keep one update
+mechanism.
+
+**L2. Share and copy text inconsistencies.**
+Three different invite messages: `HomeView.swift:299` (with App Store link),
+`CompetitionDetailView.swift:91` and `CreateCompetitionView.swift:118` (no link, "Oscar
+predictions"). `LoginView.swift:22-26` still says "Oscars With Friends" and
+`CeremonyDetailView.swift:382` says "voting on the Oscars" although the app covers multiple award
+shows. Fix: one `InviteMessage.make(for:)` helper and event-neutral copy.
+
+**L3. Documentation drift.**
+`CLAUDE.md` and `README.md` describe `EmailSignInView`, `CategoryDetailView`, `CeremoniesView`,
+profile editing, pull-to-refresh, an `awardswithfriends://` URL scheme and notification deep
+links, none of which exist (`AppDelegate.swift:53-73` only prints). Field names differ too
+(`photoURL`/`fcmToken` in docs vs `photoUrl`/`fcmTokens` in `AuthService.swift:168-175`). Fix:
+trim the docs to what ships or track the gaps as backlog items.
+
+**L4. Logging of user data.**
+`LeaderboardView.swift:554` prints participant display names and competition IDs;
+`AppDelegate.swift:80` prints the FCM token. Fix: use `os.Logger` with `.private` interpolation
+or remove.
+
+**L5. Build settings.**
+Project-level `IPHONEOS_DEPLOYMENT_TARGET = 26.2` (`project.pbxproj:536,594,657,715`) vs target
+`18.6`; harmless but confusing. `SWIFT_VERSION = 5.0` with `SWIFT_DEFAULT_ACTOR_ISOLATION =
+MainActor`: consider moving to Swift 6 language mode so the Firestore callback isolation
+assumptions in `ConfigService`, `EventTypeCache` and `AppVersionGate` are compiler-checked.
+
+**L6. Minor correctness nits.**
+`AuthService.swift:71` uses `connectedScenes.first` for the Google Sign-In presenter, which can
+pick the wrong scene with multiple iPad windows; `AuthService.swift:171` stores `Optional` as
+`Any` (bridges to `NSNull`, but reads oddly); `CategoryViewSheet` (`CeremonyDetailView.swift:
+574-582`) starts an unstructured timeout task that may call `dismiss()` after the sheet is gone;
+`AuthService.swift:189` `fatalError` on `SecRandomCopyBytes` failure is the Apple sample pattern
+but could return a failure instead; `CeremonyRow` (`CeremoniesListView.swift:176-190`) opens a
+categories listener per row when `categoryCount` is missing.
+
+**L7. Image loading.**
+`KFImage` thumbnails (`CeremonyDetailView.swift:610,684`) load TMDB `w500` images into 50x70
+frames without downsampling. Fix: `.setProcessor(DownsamplingImageProcessor(size:))` with
+`.cacheOriginalImage()`, or request a smaller TMDB size.
+
+## Recommended next steps
+
+1. Fix the Firestore rules (C1, C2, H1): lock `participants` updates, hide `inviteCodes` and
+   competition reads from non-participants, and open `config/appVersions` to unauthenticated
+   reads. Deploy before the next app release so the force-update gate works on the login screen.
+2. Stop loading all participants' votes on the leaderboard while voting is open (H2), and restrict
+   `ceremonyVotes` reads in rules to match.
+3. Fix listener lifecycles (H3, H5, H7): structured tasks in `CeremonyDetailView`, keyed listener
+   removal in `myCompetitionsStream`, drop the dead `listeners` array, cancellation checks after
+   `await`.
+4. Add a shared error view and wire the five unused `error` states (H6); remove the two force
+   unwraps (H4).
+5. Upload the FCM token after sign-in (M2) and resolve winners from `correctNomineeIds`
+   everywhere (M1).
+6. Decide the fate of the dead subsystems (L1) and unify invite/share copy (L2); refresh the docs
+   (L3).
+7. Commit `Package.resolved` (M9) and grow the new test target around the pure logic (M10).
+8. Consider a `UIWindow`-based presenter for the forced-update screen so it also covers open
+   sheets (M3).
