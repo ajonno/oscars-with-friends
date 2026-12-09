@@ -9,6 +9,12 @@ numbers were updated. Where a finding depends on the backend, the current `fires
 Cloud Functions in `ajonno/awardswithfriends-react` (`develop`) were checked too; what is
 *deployed* to prod was not verified beyond that repo's `SESSION-HANDOFF.md`.
 
+*Second refresh, 9 Dec 2026 (afternoon):* after merging `fix/push-notifications` (215c8ae) into
+this line as `1aa168c`, plus a follow-up token-sync fix. Every file the merge touched was re-read
+(AppDelegate, AuthService, CloudFunctionsService, NotificationService, ContentView, HomeView,
+CeremoniesListView, ProfileView) and the findings that depend on them were re-checked; the rest of
+the app is unchanged since the morning pass. See "Push notification fix" below.
+
 Status tags: **[Open]** still present, **[Fixed]** resolved (where), **[Partly fixed]**,
 **[New]** found in this refresh.
 
@@ -71,6 +77,33 @@ alert that fired 1 s after sign-in.
   backend never sends; "Not now" had a tap area under 44 pt.
 - Remaining issues: L8, L9, and the coverage gap in M10. M11 (no way back after "Not now") was
   found in this review and fixed on the same branch with a Profile row.
+
+**Push notification fix (`fix/push-notifications`, merged as `1aa168c`).**
+- The FCM token is uploaded after every sign-in (`NotificationService.syncTokenWithServer`, called
+  from `MainTabView.task` after the prompt's `evaluate()`), and the Messaging delegate no longer
+  uploads (or prints) while signed out.
+- Sign-out awaits `unregisterDeviceBeforeSignOut()`: it calls the new `removeFcmToken` callable
+  (5 s timeout) and, only if that fails, deletes the token so sends to it start failing.
+  `AuthService.signOut()` is now `async`.
+- Tapping a push opens the competition (`competitionId`, `player_joined`) or ceremony
+  (`ceremonyId`, `new_ceremony` / `voting_locked`): `AppDelegate` stores a `PushRoute` in
+  `NotificationRouter`, `MainTabView` switches tab, and `HomeView` / `CeremoniesListView` open it
+  once their list has loaded (a route to something missing or hidden is dropped).
+- Merge resolution: only `ContentView.swift` conflicted. It keeps develop's version gate, prompt
+  coordinator and prompt sheet in full and adds the branch's token sync and tap routing.
+- **Defect found and fixed after the merge.** On a launch that starts signed out, nothing registers
+  with APNs until after sign-in, so `syncTokenWithServer()` ran before the APNs token arrived and
+  `Messaging.token()` refused (firebase-ios-sdk `FIRMessagingTokenManager.m:193-203`). When the
+  APNs token then arrived with an FCM token already cached, the SDK neither re-fetched nor called the
+  delegate (`FIRMessagingTokenManager.m:767-777`), so the new account never got the token on that
+  launch. This happens in production after a successful `removeFcmToken` (the token stays cached).
+  On dev it is masked: `removeFcmToken` is not deployed, so sign-out falls back to `deleteToken()`
+  and the next fetch fires the delegate. Fix: `syncTokenWithServer()` falls back to the cached
+  `Messaging.messaging().fcmToken`, and `AppDelegate.didRegisterForRemoteNotificationsWithDeviceToken`
+  calls it once the APNs token is set (which also covers turning notifications on later from the
+  prompt or the Profile row while a token is cached). Found by reading the SDK source and not
+  reproduced live, because dev cannot show it: without `removeFcmToken` every sign-out there deletes
+  the token, so the next sign-in fetches a new one and the delegate uploads it.
 
 ## Findings
 
@@ -184,7 +217,9 @@ shows a trophy icon with no name, and ties show only the first winner. Fix: deri
 sheet from `resolvedCorrectNomineeIds` (as `ReplayScoring.winnerNames` already does) and move
 that helper onto `Category`.
 
-**M2. FCM token is only uploaded when it rotates, and is logged.** **[Open]**
+**M2. FCM token is only uploaded when it rotates, and is logged.** **[Fixed, `1aa168c` + follow-up]**
+*The token is now uploaded after every sign-in and whenever the APNs token arrives while signed in,
+with the cached token as fallback; the log line is gone. See "Push notification fix".*
 *The notification prompt now calls `registerForRemoteNotifications()` on signed-in launches when
 already authorised, but that does not resend the token to `updateFcmToken`.*
 `AppDelegate.swift:78-90` sends the token to `updateFcmToken` whenever the Messaging delegate
@@ -284,7 +319,12 @@ in reachability. Fix: a Notifications row in `ProfileView` that requests permiss
 `.notDetermined`, opens `UIApplication.openNotificationSettingsURLString` when denied, and shows
 "On" when authorised.
 
-**M12. FCM tokens are never removed on sign-out.** **[New]**
+**M12. FCM tokens are never removed on sign-out.** **[New; fixed in the app, `1aa168c`]**
+*iOS sign-out now calls `removeFcmToken` (`arrayRemove`) before signing out, deleting the token if
+that fails. Needs the backend callable deployed (web repo, merging separately; not on dev or prod
+yet). Until then every iOS sign-out waits for the call to fail (up to 5 s, see L13) and falls back to
+deleting the token. Android is being handled separately. Pruning tokens that return
+`registration-token-not-registered` when sending is still worth doing on the backend.*
 `updateFcmToken` stores tokens with `arrayUnion` (`functions/src/users.ts:91`) and nothing removes
 them (no `arrayRemove` and no pruning of dead tokens anywhere in `functions/src`):
 `AuthService.signOut()` does not call the backend or `Messaging.messaging().deleteToken()`, and
@@ -318,13 +358,14 @@ shows. Fix: one `InviteMessage.make(for:)` helper and event-neutral copy.
 **L3. Documentation drift.** **[Open for `CLAUDE.md`]**
 `CLAUDE.md` describes `EmailSignInView`, `CategoryDetailView`, `CeremoniesView`,
 profile editing, pull-to-refresh, an `awardswithfriends://` URL scheme and notification deep
-links, none of which exist (`AppDelegate.swift:53-73` only prints). Field names differ too
+links, none of which exist (notification taps now open the competition or ceremony, but there is
+still no URL scheme). Field names differ too
 (`photoURL`/`fcmToken` in docs vs `photoUrl`/`fcmTokens` in `AuthService.swift:168-175`). Fix:
 trim the docs to what ships or track the gaps as backlog items.
 
-**L4. Logging of user data.** **[Open]**
-`LeaderboardView.swift:554` prints participant display names and competition IDs;
-`AppDelegate.swift:80` prints the FCM token. Fix: use `os.Logger` with `.private` interpolation
+**L4. Logging of user data.** **[Partly fixed]**
+*The FCM token print is gone (`1aa168c`).* `LeaderboardView.swift:554` still prints participant
+display names and competition IDs. Fix: use `os.Logger` with `.private` interpolation
 or remove.
 
 **L5. Build settings.** **[Open]**
@@ -380,21 +421,36 @@ hidden ceremony can be picked for a new competition. Fix: filter `hidden != true
 (`:227-247`) only knows "Mine" and "Joined" wording, so it says "No Competitions Joined" and offers
 Join. Fix: treat `.all` like the unfiltered empty state.
 
+**L13. Sign-out gives no feedback while it waits.** **[New]**
+`ProfileView.swift:163-166` starts `authService.signOut()` in a `Task` after the confirmation
+dialog closes, and sign-out now waits for `removeFcmToken` (up to 5 s,
+`CloudFunctionsService.swift:174-179`). Nothing on screen changes meanwhile, so the button looks
+dead and can be tapped again, starting a second sign-out. Until the callable is deployed this
+happens on every sign-out. Fix: an `isSigningOut` state that disables the row and shows a spinner,
+as the Delete Account row already does.
+
+**L14. The token can be uploaded two or three times per launch.** **[New]**
+On a signed-in launch with permission granted, the Messaging delegate, `MainTabView.task` and the
+APNs callback (`AppDelegate.swift:21-28`) can each call `updateFcmToken` with the same token. It is
+idempotent (`arrayUnion`), so this only costs a few callable invocations per launch. Fix if it
+matters: remember the last token uploaded for the current uid and skip repeats.
+
 ## Recommended next steps
 
 1. Deploy the rules fixes already on the web repo's `develop` (C1, H1) to prod before the next app
    release, then fix C2: hide `inviteCodes` and competition reads from non-participants.
 2. Stop loading all participants' votes on the leaderboard while voting is open (H2), and restrict
    `ceremonyVotes` reads in rules to the user's own picks until categories lock.
-3. Before shipping the notification prompt, remove FCM tokens on sign-out (M12). (The Profile
-   notifications row, M11, is done.)
+3. Deploy the backend `removeFcmToken` callable before releasing this build, so sign-out removes
+   the token instead of waiting and falling back (M12, L13). (M2, M11 and the app side of M12 are
+   done.)
 4. Fix listener lifecycles (H3, H5, H7, L10): structured tasks in `CeremonyDetailView`, keyed listener
    removal in `myCompetitionsStream`, drop the dead `listeners` array, cancellation checks after
    `await`.
 5. Add a shared error view and wire the five unused `error` states plus Leave / Set Inactive (H6);
    remove the two force unwraps (H4).
-6. Upload the FCM token after sign-in (M2) and resolve winners from `correctNomineeIds`
-   everywhere (M1).
+6. Resolve winners from `correctNomineeIds` everywhere (M1). (Uploading the token after sign-in,
+   M2, is done.)
 7. Decide the fate of the dead subsystems (L1) and unify invite/share copy (L2); refresh the docs
    (L3); filter hidden ceremonies everywhere (L11).
 8. Commit `Package.resolved` (M9) and grow the test target around the pure logic and the prompt
