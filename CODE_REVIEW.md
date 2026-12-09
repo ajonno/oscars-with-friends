@@ -15,6 +15,11 @@ this line as `1aa168c`, plus a follow-up token-sync fix. Every file the merge to
 CeremoniesListView, ProfileView) and the findings that depend on them were re-checked; the rest of
 the app is unchanged since the morning pass. See "Push notification fix" below.
 
+*Third refresh, 9 Dec 2026 (evening):* `fix/signout-progress`, branched from `develop` (`bd1bc51`)
+after the first real-iPhone test of the Dev build. The files it touches (AuthService, ProfileView,
+ContentView, the new SignOutCoordinator and its tests) were re-read and L13, M12 and the next steps
+updated. One new observation from that device test is logged as L15. See "Sign-out progress" below.
+
 Status tags: **[Open]** still present, **[Fixed]** resolved (where), **[Partly fixed]**,
 **[New]** found in this refresh.
 
@@ -29,7 +34,7 @@ stream downloads every participant's picks while voting is still open, and `erro
 in five views but rendered in none, so failures surface as spinners or misleading empty states. The
 security posture depends heavily on Firestore rules that, as last seen, let any signed-in user read
 all invite codes and update their own `score`. There are few tests (only the
-version-gate and notification-prompt policy suites), several dead subsystems (StoreKit paywall, the
+version-gate, notification-prompt policy, notification-row and sign-out suites), several dead subsystems (StoreKit paywall, the
 iTunes update banner now superseded by the Firestore gate, XcodeGen `project.yml`), and documentation that describes features that do not
 exist. None of this is hard to fix; the list below is ordered so the top items close the real holes.
 
@@ -104,6 +109,35 @@ alert that fired 1 s after sign-in.
   prompt or the Profile row while a token is cached). Found by reading the SDK source and not
   reproduced live, because dev cannot show it: without `removeFcmToken` every sign-out there deletes
   the token, so the next sign-in fetches a new one and the delegate uploads it.
+
+**Sign-out progress (`fix/signout-progress`).** Fixes L13, which the user hit on a real iPhone:
+after confirming Sign Out the dialog closed and nothing happened for about 5 s, because sign-out
+waits for `removeFcmToken` and that function is nearly always cold on dev (`POST 200 4.28s` for that
+sign-out).
+- `Services/SignOutCoordinator.swift` (new): `@Observable`, MainActor by default. `signOut()` sets
+  `isSigningOut` before its first `await`, runs the device step (`unregisterDeviceBeforeSignOut()`),
+  then the local sign-out (Firebase Auth and Google), and clears `isSigningOut` however it ends
+  (`defer`). A call while one is running returns `false` and does nothing. A throwing local
+  sign-out sets `errorMessage`, which the next attempt clears. The steps are injected, so the logic
+  is tested without Firebase.
+- The token removal still runs before `Auth.signOut()` (the callable needs the user's auth) and
+  keeps its 5 s callable timeout. The coordinator adds a 6 s backstop (`wait(atMost:for:)`) for
+  anything before the request is sent, such as an ID-token refresh, that the callable timeout does
+  not cover. If the backstop fires, the local sign-out goes ahead and the device step is left to
+  finish on its own, so a slow removal can still complete. It is not cancelled.
+- `AuthService` owns the coordinator (`signOutCoordinator`, `isSigningOut`); `signOut()` delegates
+  to it. It no longer writes sign-out failures to `errorMessage`, which only the login screens show.
+- UI: from the moment the user confirms, `MainTabView` shows `SigningOutOverlay` (dimmed screen,
+  spinner and "Signing out…" on a material card) over the tabs and tab bar, swallowing every touch
+  and exposed to VoiceOver as a modal "Signing out". In Profile the Sign Out row turns into a
+  spinner with "Signing Out…" and is disabled, as is Delete Account. On success the login screen
+  replaces everything; if the local sign-out fails, a "Couldn't Sign Out" alert shows the error and
+  the user stays signed in.
+- Tests: `Tests/SignOutCoordinatorTests.swift` (9 tests): success and step order, state held while
+  the device step runs, local sign-out error, error cleared on retry, timeout backstop, `wait`
+  returning early, a second tap ignored, sign out → sign in → sign out, and signing out again after a
+  timed-out sign-out.
+- Not done, for a decision: shortening the wait itself. See L13.
 
 ## Findings
 
@@ -321,9 +355,9 @@ in reachability. Fix: a Notifications row in `ProfileView` that requests permiss
 
 **M12. FCM tokens are never removed on sign-out.** **[New; fixed in the app, `1aa168c`]**
 *iOS sign-out now calls `removeFcmToken` (`arrayRemove`) before signing out, deleting the token if
-that fails. Needs the backend callable deployed (web repo, merging separately; not on dev or prod
-yet). Until then every iOS sign-out waits for the call to fail (up to 5 s, see L13) and falls back to
-deleting the token. Android is being handled separately. Pruning tokens that return
+that fails. The callable is now on dev: a real-iPhone sign-out on 9 Dec 2026 logged "FCM token
+removed". It is not yet on prod. Until it is, every iOS sign-out against prod waits for the call to
+fail (up to 5 s, now shown as "Signing out…", L13) and falls back to deleting the token. Android is being handled separately. Pruning tokens that return
 `registration-token-not-registered` when sending is still worth doing on the backend.*
 `updateFcmToken` stores tokens with `arrayUnion` (`functions/src/users.ts:91`) and nothing removes
 them (no `arrayRemove` and no pruning of dead tokens anywhere in `functions/src`):
@@ -421,13 +455,24 @@ hidden ceremony can be picked for a new competition. Fix: filter `hidden != true
 (`:227-247`) only knows "Mine" and "Joined" wording, so it says "No Competitions Joined" and offers
 Join. Fix: treat `.all` like the unfiltered empty state.
 
-**L13. Sign-out gives no feedback while it waits.** **[New]**
-`ProfileView.swift:163-166` starts `authService.signOut()` in a `Task` after the confirmation
-dialog closes, and sign-out now waits for `removeFcmToken` (up to 5 s,
-`CloudFunctionsService.swift:174-179`). Nothing on screen changes meanwhile, so the button looks
-dead and can be tapped again, starting a second sign-out. Until the callable is deployed this
-happens on every sign-out. Fix: an `isSigningOut` state that disables the row and shows a spinner,
-as the Delete Account row already does.
+**L13. Sign-out gives no feedback while it waits.** **[Fixed on `fix/signout-progress`]**
+*Seen on a real iPhone on 9 Dec 2026: about 5 s with nothing on screen, with `removeFcmToken`
+deployed on dev but cold. Fixed with `SignOutCoordinator`, a blocking "Signing out…" overlay and a
+disabled Sign Out row; see "Sign-out progress" above.*
+`ProfileView.swift:163-166` started `authService.signOut()` in a `Task` after the confirmation
+dialog closed, and sign-out waits for `removeFcmToken` (up to 5 s,
+`CloudFunctionsService.swift:174-179`). Nothing on screen changed meanwhile, so the button looked
+dead and could be tapped again, starting a second sign-out, and the rest of the signed-in app stayed
+usable.
+*Still open: the wait itself.* It is mostly the function's cold start. Ways to shorten it, not
+done: (a) keep one warm instance of `removeFcmToken` (`minInstances: 1`). This is safe, because the
+app does not change and the removal still completes, but it costs a little per month and is a
+backend change. (b) Cap the callable at about 2 s and fall back to `Messaging.deleteToken()`, as a
+failure already does. The server copy is then not removed; it only stops working, and is cleaned
+up only if the backend prunes tokens that fail to send, which it does not do yet (M12). So (b) is
+safe only once that pruning exists. Running `deleteToken()` alongside the callable is not safe: it
+does not shorten the wait unless the callable is dropped, and if the callable is dropped the
+server copy stays.
 
 **L14. The token can be uploaded two or three times per launch.** **[New]**
 On a signed-in launch with permission granted, the Messaging delegate, `MainTabView.task` and the
@@ -435,15 +480,30 @@ APNs callback (`AppDelegate.swift:21-28`) can each call `updateFcmToken` with th
 idempotent (`arrayUnion`), so this only costs a few callable invocations per launch. Fix if it
 matters: remember the last token uploaded for the current uid and skip repeats.
 
+**L15. A signed-in launch on a real iPhone uploaded no token.** **[New; cause not yet found]**
+Dev build 1.4.0 (18) at `bd1bc51` on an iPhone 16 Pro was launched signed in at 06:33:58 UTC on
+9 Dec 2026. Dev logged no `updateFcmToken` request for that launch. It logs a "Callable request
+verification" line for every request that arrives, so no request reached the server. Four minutes
+later, signing out called `removeFcmToken` for the same account. That function only runs when
+`Messaging.messaging().fcmToken` is set, so a token was cached the whole time.
+`syncTokenWithServer()` (from `MainTabView.task`, and again from the APNs callback when permission
+is granted) should have uploaded that cached token. The upload either never started or failed on the
+device, where the error is only `print`ed. This install had no prompt-dismissal keys and showed no
+prompt, so notification permission had already been answered; whether it was allowed or denied is
+not known. Next step: relaunch with the console attached
+(`xcrun devicectl device process launch --console …`) and read the output. Until this is explained,
+L14's count cannot be checked either.
+
 ## Recommended next steps
 
 1. Deploy the rules fixes already on the web repo's `develop` (C1, H1) to prod before the next app
    release, then fix C2: hide `inviteCodes` and competition reads from non-participants.
 2. Stop loading all participants' votes on the leaderboard while voting is open (H2), and restrict
    `ceremonyVotes` reads in rules to the user's own picks until categories lock.
-3. Deploy the backend `removeFcmToken` callable before releasing this build, so sign-out removes
-   the token instead of waiting and falling back (M12, L13). (M2, M11 and the app side of M12 are
-   done.)
+3. Deploy the backend `removeFcmToken` callable to prod before releasing this build, so sign-out
+   removes the token instead of waiting and falling back (M12). It is on dev. Decide whether to keep
+   it warm so sign-out takes well under a second (L13). Find out why a signed-in launch uploaded no
+   token on a real iPhone (L15). (M2, M11, L13's feedback and the app side of M12 are done.)
 4. Fix listener lifecycles (H3, H5, H7, L10): structured tasks in `CeremonyDetailView`, keyed listener
    removal in `myCompetitionsStream`, drop the dead `listeners` array, cancellation checks after
    `await`.

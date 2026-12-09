@@ -122,8 +122,17 @@ struct ProfileView: View {
                     Button(role: .destructive) {
                         showSignOutConfirmation = true
                     } label: {
-                        Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                        if authService.isSigningOut {
+                            HStack {
+                                ProgressView()
+                                    .padding(.trailing, 8)
+                                Text("Signing Out…")
+                            }
+                        } else {
+                            Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                        }
                     }
+                    .disabled(authService.isSigningOut)
                 }
 
                 // Delete Account Section
@@ -141,7 +150,7 @@ struct ProfileView: View {
                             Label("Delete Account", systemImage: "trash")
                         }
                     }
-                    .disabled(isDeletingAccount)
+                    .disabled(isDeletingAccount || authService.isSigningOut)
                 } footer: {
                     Text("This will permanently delete your account and all associated data.")
                 }
@@ -161,6 +170,8 @@ struct ProfileView: View {
                 titleVisibility: .visible
             ) {
                 Button("Sign Out", role: .destructive) {
+                    // The coordinator sets isSigningOut before its first await, so the progress state and
+                    // the blocking overlay appear as the dialog closes, and a second tap is ignored.
                     Task {
                         await authService.signOut()
                     }
@@ -192,6 +203,14 @@ struct ProfileView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("This will permanently delete all your data including competitions you've joined and votes you've cast. Are you absolutely sure?")
+            }
+            .alert("Couldn't Sign Out", isPresented: .init(
+                get: { authService.signOutCoordinator.errorMessage != nil },
+                set: { if !$0 { authService.signOutCoordinator.errorMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(authService.signOutCoordinator.errorMessage ?? "An error occurred")
             }
             .alert("Error", isPresented: .init(
                 get: { deleteAccountError != nil },

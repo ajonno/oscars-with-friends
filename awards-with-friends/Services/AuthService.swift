@@ -11,6 +11,21 @@ final class AuthService {
     var isLoading = true
     var errorMessage: String?
 
+    /// Progress and errors of the current sign-out. Views read `isSigningOut` to show progress and block
+    /// the signed-in screens while it runs.
+    let signOutCoordinator = SignOutCoordinator(
+        unregisterDevice: {
+            // Detach this device's push token while still signed in. Never throws; times out after 5 s.
+            await NotificationService.shared.unregisterDeviceBeforeSignOut()
+        },
+        signOutLocally: {
+            try Auth.auth().signOut()
+            GIDSignIn.sharedInstance.signOut()
+        }
+    )
+
+    var isSigningOut: Bool { signOutCoordinator.isSigningOut }
+
     private var authStateHandler: AuthStateDidChangeListenerHandle?
     private var currentNonce: String?
 
@@ -120,16 +135,10 @@ final class AuthService {
 
     // MARK: - Sign Out
 
+    /// Detaches the push token, then signs out. A second call while one is running does nothing.
+    /// Failures land in `signOutCoordinator.errorMessage`.
     func signOut() async {
-        // Detach this device's push token while still signed in. This never blocks sign-out.
-        await NotificationService.shared.unregisterDeviceBeforeSignOut()
-
-        do {
-            try Auth.auth().signOut()
-            GIDSignIn.sharedInstance.signOut()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        await signOutCoordinator.signOut()
     }
 
     // MARK: - Delete Account

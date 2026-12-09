@@ -37,6 +37,7 @@ enum AppTab: Int {
 
 struct MainTabView: View {
     @Environment(AppVersionGate.self) private var versionGate
+    @Environment(AuthService.self) private var authService
     @State private var selectedTab: AppTab = .ceremonies
     @State private var notificationPrompt = NotificationPromptCoordinator()
 
@@ -68,6 +69,15 @@ struct MainTabView: View {
                 }
                 .tag(AppTab.profile)
         }
+        .overlay {
+            // Sign-out can take a few seconds (it detaches the push token first). Cover the tabs, tab bar
+            // included, so nothing can be done on the old account meanwhile.
+            if authService.isSigningOut {
+                SigningOutOverlay()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: authService.isSigningOut)
         .onReceive(NotificationCenter.default.publisher(for: .switchToCompetitionsTab)) { _ in
             selectedTab = .competitions
         }
@@ -107,6 +117,37 @@ struct MainTabView: View {
             .interactiveDismissDisabled()
         }
     }
+}
+
+/// Blocks the signed-in screens while a sign-out runs.
+struct SigningOutOverlay: View {
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4)
+                .ignoresSafeArea()
+
+            VStack(spacing: 14) {
+                ProgressView()
+                    .controlSize(.large)
+                Text("Signing out…")
+                    .font(.headline)
+            }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 24)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        // Swallow every touch, so the tabs underneath can't be used.
+        .contentShape(Rectangle())
+        .onTapGesture {}
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Signing out")
+        .accessibilityAddTraits(.isModal)
+        .accessibilityIdentifier("signingOutOverlay")
+    }
+}
+
+#Preview("Signing Out") {
+    SigningOutOverlay()
 }
 
 #Preview("Logged In") {
