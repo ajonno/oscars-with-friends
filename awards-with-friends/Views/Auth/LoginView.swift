@@ -19,11 +19,11 @@ struct LoginView: View {
                             .font(.system(size: 80))
                             .foregroundStyle(.yellow.gradient)
 
-                        Text("Oscars With Friends")
+                        Text("Awards With Friends")
                             .font(.largeTitle)
                             .fontWeight(.bold)
 
-                        Text("Compete with friends to predict Oscar winners")
+                        Text("Compete with friends to predict award winners")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
