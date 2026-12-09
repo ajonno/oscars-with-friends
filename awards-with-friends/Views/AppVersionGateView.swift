@@ -51,6 +51,16 @@ struct AppVersionGateView<Content: View>: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: isForced)
+        // The ZStack layer above only covers this view hierarchy. Anything presented from inside the
+        // content (a sheet, an alert, the keyboard) sits in its own UIKit layer above it, so the forced
+        // screen is also hosted in a dedicated window above everything else.
+        .onChange(of: gate.state, initial: true) { _, newState in
+            if case .forced(let minimum, let storeUrl) = newState {
+                ForcedUpdateWindow.shared.show(minimumVersion: minimum, storeUrl: storeUrl)
+            } else {
+                ForcedUpdateWindow.shared.hide()
+            }
+        }
         .alert("Update available", isPresented: isOptionalAlertPresented) {
             Button("Update") {
                 if let optionalUpdate {
@@ -122,6 +132,50 @@ struct ForcedUpdateScreen: View {
             .padding()
         }
         .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// Hosts `ForcedUpdateScreen` in its own `UIWindow` above the app's window (and above presented
+/// sheets, alerts and the keyboard), so a forced update covers the whole app regardless of what the
+/// user had open when the admin ticked "Force update".
+@MainActor
+final class ForcedUpdateWindow {
+    static let shared = ForcedUpdateWindow()
+
+    private var window: UIWindow?
+
+    private init() {}
+
+    var isShowing: Bool { window != nil }
+
+    func show(minimumVersion: String, storeUrl: String) {
+        let screen = ForcedUpdateScreen(minimumVersion: minimumVersion, storeUrl: storeUrl)
+
+        if let host = window?.rootViewController as? UIHostingController<ForcedUpdateScreen> {
+            host.rootView = screen
+            return
+        }
+
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else {
+            return
+        }
+
+        // Dismiss any keyboard belonging to the content underneath; the keyboard window sits above
+        // every app window, including this one.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+
+        let overlay = UIWindow(windowScene: scene)
+        overlay.windowLevel = .alert + 1
+        overlay.backgroundColor = .clear
+        overlay.rootViewController = UIHostingController(rootView: screen)
+        overlay.isHidden = false
+        window = overlay
+    }
+
+    func hide() {
+        window?.isHidden = true
+        window = nil
     }
 }
 

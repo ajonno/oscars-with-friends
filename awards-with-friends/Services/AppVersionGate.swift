@@ -54,7 +54,7 @@ nonisolated enum AppVersionComparison {
 @Observable
 final class AppVersionGate {
     /// App Store listing used when the admin has not set a store URL.
-    static let fallbackStoreUrl = "https://apps.apple.com/app/id1638720136"
+    nonisolated static let fallbackStoreUrl = "https://apps.apple.com/app/id1638720136"
 
     /// Firestore path of the document written by the web admin.
     static let documentPath = "config/appVersions"

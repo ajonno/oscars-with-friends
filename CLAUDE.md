@@ -694,7 +694,13 @@ private(set) var isLoaded = false
 - Missing document, missing `ios` map or empty `minimumVersion` = no prompt.
 - `storeUrl` falls back to `https://apps.apple.com/app/id1638720136` when empty.
 - `AppVersionGateView` wraps `ContentView` above navigation and auth, so the forced screen also
-  covers the login screen. Unit tests: `Tests/AppVersionGateTests.swift`.
+  covers the login screen. Because SwiftUI sheets, alerts and the keyboard sit above the root
+  `ZStack`, the forced screen is additionally hosted in its own `UIWindow` (`ForcedUpdateWindow`,
+  level `.alert + 1`) so it covers anything the user had open; the window is removed on unblock.
+  Unit tests: `Tests/AppVersionGateTests.swift`.
+- Tested end to end against the dev project on 9 Dec 2026 (see `CODE_REVIEW.md` M3 for the one
+  defect found and fixed). In the simulator the App Store fallback URL shows "address is invalid"
+  because the simulator has no App Store app; a custom `storeUrl` opens normally.
 
 ### NotificationService (`Services/NotificationService.swift`)
 

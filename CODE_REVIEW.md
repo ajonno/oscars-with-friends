@@ -138,6 +138,13 @@ separate presentation layer above the root view, so if Force update flips on whi
 the modal stays interactive even though the content underneath is disabled. Fix: present the
 `ForcedUpdateScreen` in its own `UIWindow` at `.alert + 1` level, or have the gate dismiss
 presentations via an environment flag before showing the overlay.
+*Confirmed live on 9 Dec 2026 (dev simulator, 1.4.0): with the Sign Up sheet open and the keyboard
+up, ticking Force update left the sheet on top; its fields and Cancel were dead (disabled state
+propagated) and only an undiscoverable swipe-down revealed the update screen. Fixed on this branch:
+`ForcedUpdateWindow` (in `AppVersionGateView.swift`) hosts the screen in a `UIWindow` at
+`.alert + 1`, resigns the first responder, and is torn down on unblock. Re-tested: covers sheet and
+keyboard, swipe-down reveals nothing, text updates live, Update now opens `storeUrl`, and the sheet
+is interactive again after the minimum is lowered.*
 
 **M4. Home list re-subscribes and flashes a spinner after every sheet.**
 `HomeView.swift:156-165` and `:179` regenerate `refreshTrigger` when the Create or Join sheet
@@ -256,5 +263,5 @@ frames without downsampling. Fix: `.setProcessor(DownsamplingImageProcessor(size
 6. Decide the fate of the dead subsystems (L1) and unify invite/share copy (L2); refresh the docs
    (L3).
 7. Commit `Package.resolved` (M9) and grow the new test target around the pure logic (M10).
-8. Consider a `UIWindow`-based presenter for the forced-update screen so it also covers open
-   sheets (M3).
+8. ~~Consider a `UIWindow`-based presenter for the forced-update screen so it also covers open
+   sheets (M3).~~ Done on this branch (`ForcedUpdateWindow`).
