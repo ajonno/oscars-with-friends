@@ -70,7 +70,11 @@ final class AuthService {
 
                 do {
                     let result = try await Auth.auth().signIn(with: credential)
-                    await createUserDocumentIfNeeded(for: result.user, fullName: appleIDCredential.fullName)
+                    await setUpProfile(
+                        for: result.user,
+                        appleFullName: appleIDCredential.fullName,
+                        isNewAccount: result.additionalUserInfo?.isNewUser ?? false
+                    )
                 } catch {
                     errorMessage = error.localizedDescription
                 }
@@ -102,7 +106,11 @@ final class AuthService {
             )
 
             let authResult = try await Auth.auth().signIn(with: credential)
-            await createUserDocumentIfNeeded(for: authResult.user, fullName: nil)
+            await setUpProfile(
+                for: authResult.user,
+                appleFullName: nil,
+                isNewAccount: authResult.additionalUserInfo?.isNewUser ?? false
+            )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -127,7 +135,7 @@ final class AuthService {
             changeRequest.displayName = displayName
             try await changeRequest.commitChanges()
 
-            await createUserDocumentIfNeeded(for: result.user, fullName: nil)
+            await setUpProfile(for: result.user, appleFullName: nil, isNewAccount: true)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -160,37 +168,30 @@ final class AuthService {
 
     // MARK: - Private Helpers
 
-    private func createUserDocumentIfNeeded(for user: FirebaseAuth.User, fullName: PersonNameComponents?) async {
-        let db = Firestore.firestore()
-        let userRef = db.collection("users").document(user.uid)
-
-        do {
-            let document = try await userRef.getDocument()
-            if !document.exists {
-                var displayName = user.displayName ?? ""
-                if displayName.isEmpty, let fullName {
-                    displayName = [fullName.givenName, fullName.familyName]
-                        .compactMap { $0 }
-                        .joined(separator: " ")
-                }
-                if displayName.isEmpty {
-                    displayName = user.email?.components(separatedBy: "@").first ?? "User"
-                }
-
-                let userData: [String: Any] = [
-                    "email": user.email ?? "",
-                    "displayName": displayName,
-                    "photoUrl": user.photoURL?.absoluteString as Any,
-                    "fcmTokens": [],
-                    "createdAt": FieldValue.serverTimestamp(),
-                    "updatedAt": FieldValue.serverTimestamp()
-                ]
-
-                try await userRef.setData(userData)
-            }
-        } catch {
-            print("Error creating user document: \(error)")
-        }
+    /// Writes the profile to `users/{uid}` (merged, never touching `fcmTokens`), then uploads this
+    /// device's push token. See `UserProfileSetup` for why. Failures are logged, not shown: the
+    /// backend's `onUserCreated` still creates the document.
+    private func setUpProfile(
+        for user: FirebaseAuth.User,
+        appleFullName: PersonNameComponents?,
+        isNewAccount: Bool
+    ) async {
+        let userRef = Firestore.firestore().collection("users").document(user.uid)
+        let setup = UserProfileSetup(
+            profileExists: { try await userRef.getDocument().exists },
+            mergeProfile: { fields in try await userRef.setData(fields, merge: true) },
+            uploadPushToken: { await NotificationService.shared.syncTokenWithServer() },
+            serverTimestamp: { FieldValue.serverTimestamp() }
+        )
+        await setup.run(
+            source: SignedInProfileSource(
+                authDisplayName: user.displayName,
+                email: user.email,
+                photoURL: user.photoURL?.absoluteString
+            ),
+            appleFullName: appleFullName,
+            isNewAccount: isNewAccount
+        )
     }
 
     private func randomNonceString(length: Int = 32) -> String {
