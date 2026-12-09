@@ -26,8 +26,7 @@ struct AppVersionGateView<Content: View>: View {
     private var isOptionalAlertPresented: Binding<Bool> {
         Binding(
             get: {
-                guard let optionalUpdate else { return false }
-                return gate.dismissedMinimum != optionalUpdate.minimum
+                optionalUpdate != nil && gate.isPromptingForUpdate
             },
             set: { isPresented in
                 // Any dismissal (Update or Later) counts as "shown once for this minimum".

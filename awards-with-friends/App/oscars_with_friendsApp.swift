@@ -52,6 +52,7 @@ struct oscars_with_friendsApp: App {
             AppVersionGateView(gate: versionGate) {
                 ContentView()
                     .environment(authService)
+                    .environment(versionGate)
                     .task {
                         await EventTypeCache.shared.load()
                     }

@@ -61,9 +61,26 @@ final class AppVersionGate {
 
     private(set) var state: UpdateState = .upToDate
 
+    /// False until the listener has called back once (snapshot or error). Other prompts (the
+    /// notification pre-permission sheet) wait for this so they don't race an update prompt in.
+    private(set) var hasResolved = false
+
     /// `minimumVersion` for which the user tapped "Later" (or otherwise dismissed the optional alert)
     /// during this launch. The optional alert is shown at most once per launch per minimum value.
     var dismissedMinimum: String?
+
+    /// True while an update UI is on screen: the forced screen, or an optional alert not yet dismissed
+    /// for this minimum. Other modal prompts hold off while this is true.
+    var isPromptingForUpdate: Bool {
+        switch state {
+        case .upToDate:
+            return false
+        case .forced:
+            return true
+        case .optional(let minimum, _):
+            return dismissedMinimum != minimum
+        }
+    }
 
     /// Marketing version (`CFBundleShortVersionString`). The build number is deliberately ignored.
     let currentVersion: String
@@ -85,6 +102,9 @@ final class AppVersionGate {
         listener = Firestore.firestore().document(Self.documentPath)
             .addSnapshotListener { [weak self] snapshot, error in
                 guard let self else { return }
+                if !self.hasResolved {
+                    self.hasResolved = true
+                }
 
                 // Listener error or offline: keep the last known state rather than unblocking or
                 // blocking on incomplete information. Firestore keeps retrying on its own.
