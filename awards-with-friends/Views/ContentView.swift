@@ -46,6 +46,8 @@ struct MainTabView: View {
         notificationPrompt.isEligible && versionGate.hasResolved && !versionGate.isPromptingForUpdate
     }
 
+    private var router: NotificationRouter { NotificationRouter.shared }
+
     var body: some View {
         TabView(selection: $selectedTab) {
             CeremoniesListView()
@@ -69,11 +71,26 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .switchToCompetitionsTab)) { _ in
             selectedTab = .competitions
         }
+        .onChange(of: router.pendingRoute, initial: true) { _, route in
+            // A tapped notification: show the tab that holds it. That tab's view opens it.
+            switch route {
+            case .competition:
+                selectedTab = .competitions
+            case .ceremony:
+                selectedTab = .ceremonies
+            case nil:
+                break
+            }
+        }
         .task {
             // Let the tab view settle after sign-in before deciding; MainTabView only exists when signed in,
             // so the screen never appears over login.
             try? await Task.sleep(for: .seconds(1))
+            // Re-registers with APNs when permission is already granted (keeps the FCM token fresh);
+            // otherwise only decides whether the branded prompt is eligible.
             await notificationPrompt.evaluate()
+            // This view appears on every sign-in, so the token always reaches the new account.
+            await NotificationService.shared.syncTokenWithServer()
         }
         .onChange(of: canPresentNotificationPrompt, initial: true) { _, canPresent in
             if canPresent {

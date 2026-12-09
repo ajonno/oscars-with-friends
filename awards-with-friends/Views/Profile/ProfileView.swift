@@ -161,7 +161,9 @@ struct ProfileView: View {
                 titleVisibility: .visible
             ) {
                 Button("Sign Out", role: .destructive) {
-                    authService.signOut()
+                    Task {
+                        await authService.signOut()
+                    }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
