@@ -18,7 +18,8 @@ the app is unchanged since the morning pass. See "Push notification fix" below.
 *Third refresh, 9 Dec 2026 (evening):* `fix/signout-progress`, branched from `develop` (`bd1bc51`)
 after the first real-iPhone test of the Dev build. The files it touches (AuthService, ProfileView,
 ContentView, the new SignOutCoordinator and its tests) were re-read and L13, M12 and the next steps
-updated. One new observation from that device test is logged as L15. See "Sign-out progress" below.
+updated. See "Sign-out progress" and "Device test" below. (L15 was added and then withdrawn: it
+rested on an incomplete log query.)
 
 Status tags: **[Open]** still present, **[Fixed]** resolved (where), **[Partly fixed]**,
 **[New]** found in this refresh.
@@ -138,6 +139,22 @@ sign-out).
   returning early, a second tap ignored, sign out → sign in → sign out, and signing out again after a
   timed-out sign-out.
 - Not done, for a decision: shortening the wait itself. See L13.
+
+**Device test, 9 Dec 2026 (evening).** Dev build 1.4.0 (18) at `bd1bc51`, installed on an iPhone 16
+Pro and launched at 06:33:58 UTC, signed in as the test account `JVeu2R1CCfe5Ku73Ox3nsy0rlIk1`. Times
+below are from dev's Cloud Functions logs.
+- **Token upload: passed.** The launch uploaded the token ("FCM token updated", 06:34:03, :06 and
+  :10). A restart uploaded it again (06:36:38, :40 and :42). Afterwards the account held exactly one
+  token, and no other account listed it. This confirms the cached-token fix (`bbdc12e`) on a real
+  device. The repeated calls are L14.
+- **Sign-out:** `removeFcmToken` removed the token at 06:38:05. The roughly 5 s with nothing on
+  screen is L13, fixed on this branch.
+- **Sign-in as another account:** a Google sign-in uploaded the same device token for that account
+  at 06:41:32 and :34.
+- **Pushes: blocked by the environment, not the app.** FCM rejects every send to this iPhone with
+  `messaging/third-party-auth-error` ("Invalid APNs credential"). The dev Firebase project's APNs key
+  for `com.aamsco.awardswithfriends.dev` is missing or invalid, and the user is fixing it in the
+  Firebase console. Tap routing has so far only been tested with simulated pushes in the simulator.
 
 ## Findings
 
@@ -474,25 +491,22 @@ safe only once that pruning exists. Running `deleteToken()` alongside the callab
 does not shorten the wait unless the callable is dropped, and if the callable is dropped the
 server copy stays.
 
-**L14. The token can be uploaded two or three times per launch.** **[New]**
+**L14. The token can be uploaded two or three times per launch.** **[Open; seen on a real iPhone]**
 On a signed-in launch with permission granted, the Messaging delegate, `MainTabView.task` and the
 APNs callback (`AppDelegate.swift:21-28`) can each call `updateFcmToken` with the same token. It is
 idempotent (`arrayUnion`), so this only costs a few callable invocations per launch. Fix if it
 matters: remember the last token uploaded for the current uid and skip repeats.
+*Seen on 9 Dec 2026 with the Dev build on an iPhone 16 Pro: three calls on a signed-in launch
+(06:34:03, :06 and :10 UTC), three more after a restart (06:36:38, :40 and :42), and two after a
+Google sign-in (06:41:32 and :34). The account still held exactly one copy of the token. This is
+harmless.*
 
-**L15. A signed-in launch on a real iPhone uploaded no token.** **[New; cause not yet found]**
-Dev build 1.4.0 (18) at `bd1bc51` on an iPhone 16 Pro was launched signed in at 06:33:58 UTC on
-9 Dec 2026. Dev logged no `updateFcmToken` request for that launch. It logs a "Callable request
-verification" line for every request that arrives, so no request reached the server. Four minutes
-later, signing out called `removeFcmToken` for the same account. That function only runs when
-`Messaging.messaging().fcmToken` is set, so a token was cached the whole time.
-`syncTokenWithServer()` (from `MainTabView.task`, and again from the APNs callback when permission
-is granted) should have uploaded that cached token. The upload either never started or failed on the
-device, where the error is only `print`ed. This install had no prompt-dismissal keys and showed no
-prompt, so notification permission had already been answered; whether it was allowed or denied is
-not known. Next step: relaunch with the console attached
-(`xcrun devicectl device process launch --console …`) and read the output. Until this is explained,
-L14's count cannot be checked either.
+**L15. ~~A signed-in launch on a real iPhone uploaded no token.~~** **[Withdrawn: wrong]**
+This entry said that the 06:33:58 UTC launch on the iPhone sent no `updateFcmToken` request. That
+was wrong. The `firebase functions:log` query it relied on returned incomplete windows: repeated
+calls gave different time ranges, and none of them reached 06:34. Dev's logs, as read in the
+coordinating session, show the launch uploaded the token; see "Device test" above. There is no
+upload defect. The only real issue is the repeated calls in L14.
 
 ## Recommended next steps
 
@@ -502,8 +516,9 @@ L14's count cannot be checked either.
    `ceremonyVotes` reads in rules to the user's own picks until categories lock.
 3. Deploy the backend `removeFcmToken` callable to prod before releasing this build, so sign-out
    removes the token instead of waiting and falling back (M12). It is on dev. Decide whether to keep
-   it warm so sign-out takes well under a second (L13). Find out why a signed-in launch uploaded no
-   token on a real iPhone (L15). (M2, M11, L13's feedback and the app side of M12 are done.)
+   it warm so sign-out takes well under a second (L13). Fix the dev project's APNs credential so
+   real pushes reach the Dev build, then repeat the push-tap test on the device. (M2, M11, L13's
+   feedback, the app side of M12 and the device token-upload check are done.)
 4. Fix listener lifecycles (H3, H5, H7, L10): structured tasks in `CeremonyDetailView`, keyed listener
    removal in `myCompetitionsStream`, drop the dead `listeners` array, cancellation checks after
    `await`.
