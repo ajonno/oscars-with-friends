@@ -120,7 +120,10 @@ final class AuthService {
 
     // MARK: - Sign Out
 
-    func signOut() {
+    func signOut() async {
+        // Detach this device's push token while still signed in. This never blocks sign-out.
+        await NotificationService.shared.unregisterDeviceBeforeSignOut()
+
         do {
             try Auth.auth().signOut()
             GIDSignIn.sharedInstance.signOut()

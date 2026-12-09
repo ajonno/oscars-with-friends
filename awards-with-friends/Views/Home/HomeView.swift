@@ -23,6 +23,7 @@ struct HomeView: View {
 
     private var storeService: StoreService { StoreService.shared }
     private var configService: ConfigService { ConfigService.shared }
+    private var router: NotificationRouter { NotificationRouter.shared }
 
     private var canAccessCompetitions: Bool {
         // If payment is not required, always allow
@@ -182,7 +183,24 @@ struct HomeView: View {
             .task {
                 await AppUpdateService.shared.checkIfNeeded()
             }
+            .onChange(of: router.pendingRoute, initial: true) {
+                openRoutedCompetition()
+            }
+            .onChange(of: isLoading) {
+                openRoutedCompetition()
+            }
         }
+    }
+
+    /// Opens the competition from a tapped notification once the list has loaded.
+    /// Clears the route either way, so a competition the user has left is not retried.
+    private func openRoutedCompetition() {
+        guard case .competition(let id) = router.pendingRoute, !isLoading else { return }
+        router.pendingRoute = nil
+
+        guard let competition = competitions.first(where: { $0.id == id }) else { return }
+        leaderboardCompetition = nil
+        selectedCompetition = competition
     }
 
     private var emptyState: some View {

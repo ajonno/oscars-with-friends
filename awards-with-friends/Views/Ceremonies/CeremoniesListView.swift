@@ -7,6 +7,21 @@ struct CeremoniesListView: View {
     @State private var error: String?
     @State private var selectedEvent: String? = nil
     @State private var showInviteSheet = false
+    /// Ceremony opened from a tapped notification.
+    @State private var routedCeremony: Ceremony?
+
+    private var router: NotificationRouter { NotificationRouter.shared }
+
+    private var isShowingRoutedCeremony: Binding<Bool> {
+        Binding(
+            get: { routedCeremony != nil },
+            set: { isShowing in
+                if !isShowing {
+                    routedCeremony = nil
+                }
+            }
+        )
+    }
 
     private var eventNames: [String] {
         let names = Set(ceremonies.map { $0.eventDisplayName })
@@ -70,6 +85,11 @@ struct CeremoniesListView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .inviteFriendsSheet(isPresented: $showInviteSheet)
+            .navigationDestination(isPresented: isShowingRoutedCeremony) {
+                if let ceremony = routedCeremony {
+                    CeremonyDetailView(ceremony: ceremony)
+                }
+            }
         }
         .task {
             await loadCeremonies()
@@ -77,6 +97,22 @@ struct CeremoniesListView: View {
         .task {
             await AppUpdateService.shared.checkIfNeeded()
         }
+        .onChange(of: router.pendingRoute, initial: true) {
+            openRoutedCeremony()
+        }
+        .onChange(of: isLoading) {
+            openRoutedCeremony()
+        }
+    }
+
+    /// Opens the ceremony from a tapped notification once the list has loaded.
+    /// Clears the route either way, so a ceremony that is gone or hidden is not retried.
+    private func openRoutedCeremony() {
+        guard case .ceremony(let id) = router.pendingRoute, !isLoading else { return }
+        router.pendingRoute = nil
+
+        guard let ceremony = ceremonies.first(where: { $0.id == id && $0.hidden != true }) else { return }
+        routedCeremony = ceremony
     }
 
     private var eventFilter: some View {

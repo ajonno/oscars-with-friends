@@ -38,6 +38,8 @@ enum AppTab: Int {
 struct MainTabView: View {
     @State private var selectedTab: AppTab = .ceremonies
 
+    private var router: NotificationRouter { NotificationRouter.shared }
+
     var body: some View {
         TabView(selection: $selectedTab) {
             CeremoniesListView()
@@ -61,9 +63,22 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .switchToCompetitionsTab)) { _ in
             selectedTab = .competitions
         }
+        .onChange(of: router.pendingRoute, initial: true) { _, route in
+            // A tapped notification: show the tab that holds it. That tab's view opens it.
+            switch route {
+            case .competition:
+                selectedTab = .competitions
+            case .ceremony:
+                selectedTab = .ceremonies
+            case nil:
+                break
+            }
+        }
         .task {
             try? await Task.sleep(for: .seconds(1))
             await NotificationService.shared.requestPermissionIfNeeded()
+            // This view appears on every sign-in, so the token always reaches the new account.
+            await NotificationService.shared.syncTokenWithServer()
         }
     }
 }

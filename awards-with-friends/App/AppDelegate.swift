@@ -1,4 +1,5 @@
 import UIKit
+import FirebaseAuth
 import FirebaseMessaging
 import UserNotifications
 
@@ -46,38 +47,19 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let userInfo = response.notification.request.content.userInfo
-        handleNotification(userInfo: userInfo)
-        completionHandler()
-    }
-
-    private func handleNotification(userInfo: [AnyHashable: Any]) {
-        guard let type = userInfo["type"] as? String else { return }
-
-        switch type {
-        case "winner_announced":
-            // Handle winner announcement - could deep link to category
-            if let categoryName = userInfo["categoryName"] as? String {
-                print("Winner announced for: \(categoryName)")
-            }
-        case "voting_locked":
-            // Handle voting locked notification
-            if let categoryName = userInfo["categoryName"] as? String {
-                print("Voting locked for: \(categoryName)")
-            }
-        case "vote_cast":
-            // Handle vote cast notification
-            break
-        default:
-            break
+        // The signed-in screens pick this up and open the competition or ceremony.
+        if let route = PushRoute(userInfo: userInfo) {
+            NotificationRouter.shared.pendingRoute = route
         }
+        completionHandler()
     }
 }
 
 // MARK: - MessagingDelegate
 extension AppDelegate: MessagingDelegate {
     func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
-        guard let token = fcmToken else { return }
-        print("FCM Token: \(token)")
+        // Signed out: nothing to attach the token to. MainTabView uploads it after sign-in.
+        guard let token = fcmToken, Auth.auth().currentUser != nil else { return }
 
         // Update token in Firestore via Cloud Function
         Task {

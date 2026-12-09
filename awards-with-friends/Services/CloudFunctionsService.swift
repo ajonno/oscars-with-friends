@@ -171,6 +171,13 @@ final class CloudFunctionsService {
         _ = try await callable.call(["token": token])
     }
 
+    func removeFcmToken(_ token: String) async throws {
+        let callable = functions.httpsCallable("removeFcmToken")
+        // Sign-out waits for this call, so a slow network must not hold it up for long.
+        callable.timeoutInterval = 5
+        _ = try await callable.call(["token": token])
+    }
+
     // MARK: - Account Management
 
     func deleteAccount() async throws {
