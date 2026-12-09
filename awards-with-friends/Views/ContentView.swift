@@ -36,7 +36,15 @@ enum AppTab: Int {
 }
 
 struct MainTabView: View {
+    @Environment(AppVersionGate.self) private var versionGate
     @State private var selectedTab: AppTab = .ceremonies
+    @State private var notificationPrompt = NotificationPromptCoordinator()
+
+    /// The notification screen waits until the version gate has heard from Firestore and no update
+    /// prompt (forced screen or optional alert) is showing, so the two never compete.
+    private var canPresentNotificationPrompt: Bool {
+        notificationPrompt.isEligible && versionGate.hasResolved && !versionGate.isPromptingForUpdate
+    }
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -62,8 +70,24 @@ struct MainTabView: View {
             selectedTab = .competitions
         }
         .task {
+            // Let the tab view settle after sign-in before deciding; MainTabView only exists when signed in,
+            // so the screen never appears over login.
             try? await Task.sleep(for: .seconds(1))
-            await NotificationService.shared.requestPermissionIfNeeded()
+            await notificationPrompt.evaluate()
+        }
+        .onChange(of: canPresentNotificationPrompt, initial: true) { _, canPresent in
+            if canPresent {
+                notificationPrompt.presentIfEligible()
+            }
+        }
+        .sheet(isPresented: $notificationPrompt.isPresented) {
+            NotificationPromptView(
+                isRequesting: notificationPrompt.isRequesting,
+                onTurnOn: { Task { await notificationPrompt.turnOn() } },
+                onNotNow: { notificationPrompt.notNow() }
+            )
+            // Only the two buttons record a choice.
+            .interactiveDismissDisabled()
         }
     }
 }
@@ -71,11 +95,13 @@ struct MainTabView: View {
 #Preview("Logged In") {
     ContentView()
         .environment(AuthService())
+        .environment(AppVersionGate())
 }
 
 #Preview("Logged Out") {
     ContentView()
         .environment(AuthService())
+        .environment(AppVersionGate())
 }
 
 private extension View {
