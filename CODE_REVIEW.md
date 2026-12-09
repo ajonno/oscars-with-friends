@@ -52,9 +52,12 @@ alert that fired 1 s after sign-in.
   resets the snooze; `notNow()` records a dismissal. Both ignore taps while a request is in flight.
 - `Views/NotificationPromptView.swift`: SF Symbols illustration, "Never miss a moment", three benefit
   rows that map one-to-one to the pushes the backend actually sends (`player_joined`,
-  `new_ceremony`, `voting_locked`; same copy as Android), a primary and a secondary button. Light and
-  dark, Dynamic Type up to AX5 (rows switch to a vertical layout; the pinned buttons are capped at
-  AX2 so they cannot cover the content).
+  `new_ceremony`, `voting_locked`; same copy as Android), a primary and a secondary button, and
+  under "Not now" the footnote "You can change this anytime in Profile." (also Android's wording).
+  Light and dark, Dynamic Type up to AX5 (rows switch to a vertical layout; the pinned buttons and
+  footnote are capped at AX2 so they cannot cover the content).
+  *Copy change, 9 Dec 2026:* the footnote was at first left out on iOS because nothing in the app led
+  back to notifications; it was added once the Profile Notifications row (M11) made it true.
 - `ContentView.MainTabView` presents it as a sheet, so it never appears over the login screen, and
   only once `AppVersionGate.hasResolved` is true and `!isPromptingForUpdate`, so it does not
   compete with the forced-update screen or the optional-update alert (one cached-snapshot gap: L8).

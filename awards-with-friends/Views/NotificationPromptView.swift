@@ -123,17 +123,28 @@ struct NotificationPromptView: View {
             .disabled(isRequesting)
             .accessibilityIdentifier("notificationPrompt.turnOn")
 
-            // Frame and content shape go inside the label so the whole row (>= 44 pt) is tappable.
-            Button(action: onNotNow) {
-                Text("Not now")
-                    .font(.body)
+            VStack(spacing: 4) {
+                // Frame and content shape go inside the label so the whole row (>= 44 pt) is tappable.
+                Button(action: onNotNow) {
+                    Text("Not now")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isRequesting)
+                .accessibilityIdentifier("notificationPrompt.notNow")
+
+                // Same footnote as Android. True because ProfileView has a Notifications row
+                // (see NotificationRowState); keep the two in step.
+                Text("You can change this anytime in Profile.")
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("notificationPrompt.footnote")
             }
-            .buttonStyle(.plain)
-            .disabled(isRequesting)
-            .accessibilityIdentifier("notificationPrompt.notNow")
         }
         .padding(.horizontal, 24)
         .padding(.top, 12)
