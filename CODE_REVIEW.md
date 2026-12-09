@@ -30,7 +30,8 @@ exist. None of this is hard to fix; the list below is ordered so the top items c
 *Refresh, 9 Dec 2026:* the score-editing hole (C1) and the pre-login config read (H1) are fixed in the
 rules repo, and the forced-update screen now covers open sheets (M3). The rest of the list stands.
 The new pre-permission notification prompt is sound and tested at the policy level, but it removes
-the only path back to notifications for someone who taps "Not now" (M11), and the refresh found that
+the only path back to notifications for someone who taps "Not now" (M11, since fixed with a Profile
+row), and the refresh found that
 FCM tokens are never removed on sign-out, so a shared device keeps receiving the previous account's
 pushes (M12).
 
@@ -65,7 +66,8 @@ alert that fired 1 s after sign-in.
   relaunch, even with the snooze cleared.
 - Fixed while reviewing it: the first draft of the copy promised winner and reminder pushes that the
   backend never sends; "Not now" had a tap area under 44 pt.
-- Remaining issues: M11, L8, L9, and the coverage gap in M10.
+- Remaining issues: L8, L9, and the coverage gap in M10. M11 (no way back after "Not now") was
+  found in this review and fixed on the same branch with a Profile row.
 
 ## Findings
 
@@ -258,7 +260,19 @@ testable); nothing covers `FirestoreService` stream merging (H5), `ReplayScoring
 extract the pure pieces (sorting, filtering, scoring) into testable types and add tests; consider a
 Firestore emulator target for the stream logic.
 
-**M11. No way back to notifications after "Not now".** **[New]**
+**M11. No way back to notifications after "Not now".** **[New; fixed on this branch]**
+*Fixed: `ProfileView` now has a Notifications row in the App section, driven by
+`NotificationRowState` (`Services/NotificationRowState.swift`, 8 tests in
+`Tests/NotificationRowStateTests.swift`). Not asked: "Turn on notifications", which runs the system
+request directly, ignoring the prompt's snooze and 3-dismissal limit. Denied: "Off" with the hint
+"Turned off in Settings. Tap to change."; tapping opens
+`UIApplication.openNotificationSettingsURLString` (always available at the 18.6 deployment target,
+so no `openSettingsURLString` fallback is needed). Authorised, provisional or ephemeral: "On";
+tapping opens the same page. The row refreshes when Profile appears and whenever the app returns to
+the foreground. Same states and copy as Android. Verified in the simulator: all three states, and
+the request from the row after three dismissals. The simulator's cut-down Settings app has no
+per-app pages, so where the Settings link lands and the refresh after changing the switch there
+still need a device check.*
 iOS only shows a Notifications switch for an app in Settings after the app has requested permission.
 A user who taps "Not now" on the new prompt has not been asked yet, so Settings has nothing to turn
 on, and the app offers no other entry point; they must wait for the 7-day snooze (and after three
@@ -369,8 +383,8 @@ Join. Fix: treat `.all` like the unfiltered empty state.
    release, then fix C2: hide `inviteCodes` and competition reads from non-participants.
 2. Stop loading all participants' votes on the leaderboard while voting is open (H2), and restrict
    `ceremonyVotes` reads in rules to the user's own picks until categories lock.
-3. Before shipping the notification prompt, add the Profile notifications row (M11) and remove FCM
-   tokens on sign-out (M12).
+3. Before shipping the notification prompt, remove FCM tokens on sign-out (M12). (The Profile
+   notifications row, M11, is done.)
 4. Fix listener lifecycles (H3, H5, H7, L10): structured tasks in `CeremonyDetailView`, keyed listener
    removal in `myCompetitionsStream`, drop the dead `listeners` array, cancellation checks after
    `await`.
