@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import FirebaseAuth
 import Kingfisher
 
@@ -9,6 +10,10 @@ struct ProfileView: View {
     @State private var showDeleteAccountFinalConfirmation = false
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
+    @State private var notificationRow: NotificationRowState?
+    @State private var isRequestingNotifications = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     private var user: FirebaseAuth.User? {
         Auth.auth().currentUser
@@ -84,6 +89,19 @@ struct ProfileView: View {
 
                 // App Info Section
                 Section("App") {
+                    if let notificationRow {
+                        Button {
+                            handleNotificationRowTap(notificationRow)
+                        } label: {
+                            notificationRowLabel(notificationRow)
+                        }
+                        // Without this the List tints the whole label blue; only the
+                        // "Turn on notifications" call to action should use the accent colour.
+                        .foregroundStyle(.primary)
+                        .disabled(isRequestingNotifications)
+                        .accessibilityIdentifier("profile.notifications")
+                    }
+
                     HStack {
                         Text("Version")
                         Spacer()
@@ -130,6 +148,13 @@ struct ProfileView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            .task { await refreshNotificationRow() }
+            .onChange(of: scenePhase) { _, phase in
+                // The user may have changed the setting in the Settings app.
+                if phase == .active {
+                    Task { await refreshNotificationRow() }
+                }
+            }
             .confirmationDialog(
                 "Sign Out",
                 isPresented: $showSignOutConfirmation,
@@ -189,6 +214,60 @@ struct ProfileView: View {
                     deleteAccountError = error.localizedDescription
                     isDeletingAccount = false
                 }
+            }
+        }
+    }
+
+    // MARK: - Notifications row
+
+    private func notificationRowLabel(_ state: NotificationRowState) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(state.title)
+                    .foregroundStyle(state == .notAsked ? Color.accentColor : Color.primary)
+                if let hint = state.hint {
+                    Text(hint)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if isRequestingNotifications {
+                ProgressView()
+            } else if let value = state.value {
+                Text(value)
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func refreshNotificationRow() async {
+        let status = await NotificationService.shared.authorizationStatus()
+        notificationRow = NotificationRowState(status: status)
+    }
+
+    private func handleNotificationRowTap(_ state: NotificationRowState) {
+        switch state.action {
+        case .requestPermission:
+            // Explicit request: bypasses the branded prompt's snooze and dismissal limit. As with the
+            // prompt, the system remembers the answer, so nothing else is stored.
+            guard !isRequestingNotifications else { return }
+            isRequestingNotifications = true
+            Task {
+                _ = await NotificationService.shared.requestPermission()
+                isRequestingNotifications = false
+                await refreshNotificationRow()
+            }
+        case .openSettings:
+            // The deployment target is iOS 18.6, so the notification-settings URL (iOS 16+) is always
+            // available; no fallback to openSettingsURLString is needed.
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                openURL(url)
             }
         }
     }

@@ -11,6 +11,8 @@
 		EFD7E0042F17E00000666666 /* NotificationPromptCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0032F17E00000666666 /* NotificationPromptCoordinator.swift */; };
 		EFD7E0062F17E00000666666 /* NotificationPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0052F17E00000666666 /* NotificationPromptView.swift */; };
 		EFD7E0082F17E00000666666 /* NotificationPromptPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0072F17E00000666666 /* NotificationPromptPolicyTests.swift */; };
+		EFD7E00A2F17E00000666666 /* NotificationRowState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0092F17E00000666666 /* NotificationRowState.swift */; };
+		EFD7E00C2F17E00000666666 /* NotificationRowStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E00B2F17E00000666666 /* NotificationRowStateTests.swift */; };
 		EFC5D0022F16E00000555555 /* AppVersionGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC5D0012F16E00000555555 /* AppVersionGate.swift */; };
 		EFC5D0042F16E00000555555 /* AppVersionGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC5D0032F16E00000555555 /* AppVersionGateView.swift */; };
 		EFC5D0072F16E00000555555 /* AppVersionGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC5D0062F16E00000555555 /* AppVersionGateTests.swift */; };
@@ -76,6 +78,8 @@
 		EFD7E0032F17E00000666666 /* NotificationPromptCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptCoordinator.swift; sourceTree = "<group>"; };
 		EFD7E0052F17E00000666666 /* NotificationPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptView.swift; sourceTree = "<group>"; };
 		EFD7E0072F17E00000666666 /* NotificationPromptPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptPolicyTests.swift; sourceTree = "<group>"; };
+		EFD7E0092F17E00000666666 /* NotificationRowState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationRowState.swift; sourceTree = "<group>"; };
+		EFD7E00B2F17E00000666666 /* NotificationRowStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationRowStateTests.swift; sourceTree = "<group>"; };
 		EFC5D0012F16E00000555555 /* AppVersionGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionGate.swift; sourceTree = "<group>"; };
 		EFC5D0032F16E00000555555 /* AppVersionGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionGateView.swift; sourceTree = "<group>"; };
 		EFC5D0062F16E00000555555 /* AppVersionGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppVersionGateTests.swift; sourceTree = "<group>"; };
@@ -208,6 +212,7 @@
 				EFC5D0012F16E00000555555 /* AppVersionGate.swift */,
 				EFD7E0032F17E00000666666 /* NotificationPromptCoordinator.swift */,
 				EFD7E0012F17E00000666666 /* NotificationPromptPolicy.swift */,
+				EFD7E0092F17E00000666666 /* NotificationRowState.swift */,
 				EF8896632F08AB9200A7DADF /* ConfigService.swift */,
 				EF8896642F08AB9200A7DADF /* StoreService.swift */,
 				EFEEBCF72F06704A0072649D /* AuthService.swift */,
@@ -311,6 +316,7 @@
 			children = (
 				EFC5D0062F16E00000555555 /* AppVersionGateTests.swift */,
 				EFD7E0072F17E00000666666 /* NotificationPromptPolicyTests.swift */,
+				EFD7E00B2F17E00000666666 /* NotificationRowStateTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -442,6 +448,7 @@
 				EFD7E0062F17E00000666666 /* NotificationPromptView.swift in Sources */,
 				EFD7E0042F17E00000666666 /* NotificationPromptCoordinator.swift in Sources */,
 				EFD7E0022F17E00000666666 /* NotificationPromptPolicy.swift in Sources */,
+				EFD7E00A2F17E00000666666 /* NotificationRowState.swift in Sources */,
 				EFA2B0032F12B00000222222 /* AppUpdateBanner.swift in Sources */,
 				EFEEBD152F06704A0072649D /* CompetitionDetailView.swift in Sources */,
 				EFEEBD162F06704A0072649D /* AuthService.swift in Sources */,
@@ -482,6 +489,7 @@
 			files = (
 				EFC5D0072F16E00000555555 /* AppVersionGateTests.swift in Sources */,
 				EFD7E0082F17E00000666666 /* NotificationPromptPolicyTests.swift in Sources */,
+				EFD7E00C2F17E00000666666 /* NotificationRowStateTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
