@@ -155,6 +155,14 @@ below are from dev's Cloud Functions logs.
   `messaging/third-party-auth-error` ("Invalid APNs credential"). The dev Firebase project's APNs key
   for `com.aamsco.awardswithfriends.dev` is missing or invalid, and the user is fixing it in the
   Firebase console. Tap routing has so far only been tested with simulated pushes in the simulator.
+  *Update, later that evening:* once the credential was fixed, real pushes arrived. With the app in
+  the background, tapping one opened the ceremony. With the app open, the banner showed once Do Not
+  Disturb was off.
+- **Foreground pushes weren't kept in Notification Center: fixed on this branch.**
+  `AppDelegate.userNotificationCenter(_:willPresent:)` returned `[.banner, .sound, .badge]` without
+  `.list`, so a push that arrived while the app was open vanished once its banner did. It now returns
+  `AppDelegate.foregroundPresentationOptions`, which is `[.banner, .list, .sound, .badge]`
+  (`Tests/ForegroundPresentationTests.swift`, 2 tests).
 
 ## Findings
 

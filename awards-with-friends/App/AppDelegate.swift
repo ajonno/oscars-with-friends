@@ -38,13 +38,16 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
 // MARK: - UNUserNotificationCenterDelegate
 extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// How a push that arrives while the app is open is shown: as a banner, and also kept in
+    /// Notification Center (`.list`) so it isn't lost if the banner is missed.
+    static let foregroundPresentationOptions: UNNotificationPresentationOptions = [.banner, .list, .sound, .badge]
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
-        // Show notification even when app is in foreground
-        completionHandler([.banner, .sound, .badge])
+        completionHandler(Self.foregroundPresentationOptions)
     }
 
     func userNotificationCenter(
