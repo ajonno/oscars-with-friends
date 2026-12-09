@@ -50,9 +50,13 @@ final class NotificationService {
     /// switches account) during a launch would get no pushes until the next launch.
     func syncTokenWithServer() async {
         guard Auth.auth().currentUser != nil else { return }
-        // token() fails until APNs has handed over a device token. The Messaging delegate
-        // uploads the token once that happens, so there is nothing to do here in that case.
-        guard let token = await getCurrentToken() else { return }
+        // token() fails until APNs has handed over a device token this launch, and when that
+        // token arrives the SDK only calls the Messaging delegate if it has to fetch a new FCM
+        // token. With a cached token (kept in the keychain across sign-out and reinstall) it stays
+        // silent, so the cached token is the fallback here. AppDelegate also calls this once the
+        // APNs token arrives.
+        let fetched = await getCurrentToken()
+        guard let token = fetched ?? Messaging.messaging().fcmToken else { return }
 
         do {
             try await CloudFunctionsService.shared.updateFcmToken(token)

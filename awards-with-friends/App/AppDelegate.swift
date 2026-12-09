@@ -20,6 +20,12 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         Messaging.messaging().apnsToken = deviceToken
+        // If the FCM token is already cached, setting the APNs token does not call the Messaging
+        // delegate, so upload it here. This covers signing in on a launch that started signed out
+        // and turning notifications on later. No-op when signed out.
+        Task {
+            await NotificationService.shared.syncTokenWithServer()
+        }
     }
 
     func application(
