@@ -76,7 +76,7 @@ is fixed on `fix/signup-token`.
 score hole (C1), the pre-login config read (H1), `removeFcmToken` and dead-token pruning (M12) and
 the faster `deleteAccount` (M13). Invite-code enumeration (C2) and friends' picks being readable
 before a category locks (H2) are still open in prod, but this release doesn't change them, and they
-were the same with 1.4.0. The new work in 1.5.0 (force-update gate, notification prompt and Profile
+were the same with 1.2.0 and 1.4.0. The new work in 1.5.0 (force-update gate, notification prompt and Profile
 row, push token fixes, sign-out overlay, sign-up token fix, ceremonies grouped by year) is sound. Its
 gaps are in the new push-tap routing, which often lands on the right tab without opening the new
 award show (M14), and in the year grouping, which will close a July–December ceremony's year early
@@ -91,6 +91,14 @@ owner rewrite its document directly (M16) is backend only.
   `Models/*` (except the new `CeremonyYearGrouping`), `FirestoreService`, `StoreService`,
   `ConfigService`, `AppUpdateService`, both Info plists, the entitlements, `products.storekit` and both
   GoogleService plists are unchanged.
+- *The store is on 1.2.0, not 1.4.0:* App Store Connect shows 1.2.0 (16) as the live version
+  (approved 28 Feb 2026); 1.4.0 (18) only went to TestFlight. So 1.5.0 is also the first store build
+  with 1.4.0's changes (`785d44b..3bb24e2`): picks stored once per ceremony in `ceremonyVotes`, the
+  fix for a friend's picks not loading on the leaderboard, and better trailer playback on a Mac.
+  Checked on prod on 10 Dec 2026: all 2,800 legacy `competitions/*/votes` documents have a matching
+  `ceremonyVotes/{uid}_{categoryId}` (2,433 documents; the 19 Mar 2026 backfill ran), so 1.2.0 users
+  keep their picks when they update. No votes have been cast since March. Statements below about
+  "since 1.4.0" describe the code; the store users come from 1.2.0.
 - *Release build:* Release has no `FIREBASE_DEV`, so it loads `GoogleService-Info.plist` (project
   `awardswithfriends-25718`, bundle ID `com.aamsco.awardswithfriends`, matching the target). The
   test target is not archived (`buildForArchiving="NO"`), the StoreKit configuration is only in the
@@ -485,7 +493,7 @@ their registrations), and after each `await` check `Task.isCancelled` before att
 each kept exactly 1 token and the typed or Apple name. Prod's `onUserCreated` now only fills missing
 fields in a transaction (`users.ts:62-112`), and `updateFcmToken` creates the document if it is
 missing (`:157-195`). The rule comment "iOS sends []" (`firestore.rules:50-55`) is still stale; the
-rule itself has to stay until 1.4.0 is gone.*
+rule itself has to stay until 1.2.0, the store version, which sends `fcmTokens: []`, is gone.*
 *Found on Android on 9 Dec 2026, then checked, reproduced on dev and fixed for iOS. See "Sign-up
 token race" above.*
 `AuthService.createUserDocumentIfNeeded` (`a0fec77`, `AuthService.swift:163-195`) read
@@ -961,7 +969,7 @@ ceremony's status; past ceremonies are now easier to reach through "Previous sea
 **L28. Delete Account doesn't revoke the Sign in with Apple token.** **[New; unchanged since 1.4.0]**
 Apple asks apps that offer Sign in with Apple to revoke the user's token when they delete their
 account (App Review guideline 5.1.1(v), REST `auth/revoke`). `deleteAccount` deletes the Firebase
-user only. 1.4.0 passed review this way. Fix: have the app pass a fresh Apple authorization code to
+user only. 1.2.0 passed review this way. Fix: have the app pass a fresh Apple authorization code to
 `deleteAccount` and revoke it server-side (Firebase's `revokeToken(withAuthorizationCode:)` on the
 client is the simpler route).
 
@@ -994,5 +1002,5 @@ client is the simpler route).
 10. Commit `Package.resolved` (M9) and grow the tests around the pure logic and the prompt
     coordinator (M10); retire `AppUpdateService` in favour of the gate (L1, L25); refresh `CLAUDE.md`
     (L3).
-11. After both 1.5.0 store builds are out and 1.4.0 has faded, tighten the `users` rule so a client
+11. After both 1.5.0 store builds are out and 1.2.0 (the iOS store version before 1.5.0) has faded, tighten the `users` rule so a client
     can't clear `fcmTokens` (H8 follow-up) and fix its stale comment.
