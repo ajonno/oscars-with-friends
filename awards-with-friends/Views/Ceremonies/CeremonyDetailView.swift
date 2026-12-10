@@ -382,12 +382,17 @@ struct CategoryViewSheet: View {
                         NomineePosterGrid(
                             nominees: category.nominees,
                             selectedNomineeId: selectedNomineeId,
+                            savedNomineeId: currentVote?.nomineeId,
                             isLocked: !canVote,
                             isWinner: { category.isCorrectNominee($0) },
                             onSelect: { nominee in
                                 guard canVote else { return }
                                 withAnimation(.easeInOut(duration: 0.2)) {
-                                    selectedNomineeId = nominee.id
+                                    selectedNomineeId = NomineePick.selection(
+                                        afterTapping: nominee.id,
+                                        current: selectedNomineeId,
+                                        saved: currentVote?.nomineeId
+                                    )
                                 }
                             },
                             onPlayTrailer: { nominee in

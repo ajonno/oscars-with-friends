@@ -18,6 +18,9 @@ enum NomineePosterMetrics {
     static let badgeGlyphSize: CGFloat = 12
     static let badgeRingWidth: CGFloat = 1.5
     static let badgeInset: CGFloat = 6
+    static let selectedBorderWidth: CGFloat = 4
+    static let selectedBadgeDiameter: CGFloat = 28
+    static let selectedBadgeGlyphSize: CGFloat = 14
     static let playDiameter: CGFloat = 36
     static let playTapTarget: CGFloat = 44
     static let playGlyphSize: CGFloat = 15
@@ -33,7 +36,12 @@ enum NomineePosterMetrics {
 
 /// Colours for the nominee poster grid. Android copies these values.
 enum NomineePosterColors {
-    static let selected = Color.blue                                     // system blue
+    /// Bright green for the pick: #1F9D45 in light mode (3.2:1 on the grouped background), system green #30D158 in dark mode (10:1 on black).
+    static let selected = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x30 / 255.0, green: 0xD1 / 255.0, blue: 0x58 / 255.0, alpha: 1)
+            : UIColor(red: 0x1F / 255.0, green: 0x9D / 255.0, blue: 0x45 / 255.0, alpha: 1)
+    })
     static let winnerGold = Color(red: 0.831, green: 0.627, blue: 0.090) // #D4A017
     static let badgeGlyph = Color.white
     static let badgeRing = Color.white
@@ -72,6 +80,7 @@ struct NomineePosterCell: View {
             .buttonStyle(.plain)
             .accessibilityLabel(state.cardAccessibilityLabel)
             .accessibilityAddTraits(state.showsSelection ? .isSelected : [])
+            .accessibilityHint(state.cardAccessibilityHint ?? "")
         case .playTrailer:
             Button(action: onPlayTrailer) {
                 card
@@ -126,7 +135,12 @@ struct NomineePosterCell: View {
             .overlay { borderOverlay }
             .overlay(alignment: .topLeading) {
                 if state.showsSelection {
-                    badge(systemName: "checkmark", fill: NomineePosterColors.selected)
+                    badge(
+                        systemName: "checkmark",
+                        fill: NomineePosterColors.selected,
+                        diameter: NomineePosterMetrics.selectedBadgeDiameter,
+                        glyphSize: NomineePosterMetrics.selectedBadgeGlyphSize
+                    )
                         .padding(NomineePosterMetrics.badgeInset)
                 }
             }
@@ -164,17 +178,22 @@ struct NomineePosterCell: View {
         case .none:
             EmptyView()
         case .selected:
-            posterShape.strokeBorder(NomineePosterColors.selected, lineWidth: NomineePosterMetrics.borderWidth)
+            posterShape.strokeBorder(NomineePosterColors.selected, lineWidth: NomineePosterMetrics.selectedBorderWidth)
         case .winner:
             posterShape.strokeBorder(NomineePosterColors.winnerGold, lineWidth: NomineePosterMetrics.borderWidth)
         }
     }
 
-    private func badge(systemName: String, fill: Color) -> some View {
+    private func badge(
+        systemName: String,
+        fill: Color,
+        diameter: CGFloat = NomineePosterMetrics.badgeDiameter,
+        glyphSize: CGFloat = NomineePosterMetrics.badgeGlyphSize
+    ) -> some View {
         Image(systemName: systemName)
-            .font(.system(size: NomineePosterMetrics.badgeGlyphSize, weight: .bold))
+            .font(.system(size: glyphSize, weight: .bold))
             .foregroundStyle(NomineePosterColors.badgeGlyph)
-            .frame(width: NomineePosterMetrics.badgeDiameter, height: NomineePosterMetrics.badgeDiameter)
+            .frame(width: diameter, height: diameter)
             .background(Circle().fill(fill))
             .overlay(Circle().strokeBorder(NomineePosterColors.badgeRing, lineWidth: NomineePosterMetrics.badgeRingWidth))
             .shadow(color: NomineePosterColors.badgeShadow, radius: 2, x: 0, y: 1)
@@ -232,6 +251,8 @@ struct NomineePosterCell: View {
 struct NomineePosterGrid: View {
     let nominees: [Nominee]
     let selectedNomineeId: String?
+    /// The pick already submitted for this category, if any. Tapping it doesn't remove it.
+    var savedNomineeId: String? = nil
     let isLocked: Bool
     let isWinner: (String) -> Bool
     let onSelect: (Nominee) -> Void
@@ -250,18 +271,24 @@ struct NomineePosterGrid: View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: NomineePosterMetrics.rowSpacing) {
             ForEach(nominees) { nominee in
                 NomineePosterCell(
-                    state: NomineePosterCellState(
-                        nominee: nominee,
-                        isSelected: selectedNomineeId == nominee.id,
-                        isWinner: isWinner(nominee.id),
-                        isLocked: isLocked
-                    ),
+                    state: cellState(for: nominee),
                     onSelect: { onSelect(nominee) },
                     onPlayTrailer: { onPlayTrailer(nominee) },
                     playButtonPlacement: playButtonPlacement
                 )
             }
         }
+    }
+
+    private func cellState(for nominee: Nominee) -> NomineePosterCellState {
+        let nomineeId: String = nominee.id
+        return NomineePosterCellState(
+            nominee: nominee,
+            isSelected: selectedNomineeId == nomineeId,
+            isWinner: isWinner(nomineeId),
+            isLocked: isLocked,
+            isSavedPick: savedNomineeId == nomineeId
+        )
     }
 }
 

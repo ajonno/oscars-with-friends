@@ -34,8 +34,11 @@ nonisolated struct NomineePosterCellState: Equatable {
     let isLocked: Bool
     /// Whether the nominee has a trailer that can be played.
     let hasTrailer: Bool
+    /// Whether this nominee is the pick already submitted for the category.
+    let isSavedPick: Bool
 
-    init(nominee: Nominee, isSelected: Bool, isWinner: Bool, isLocked: Bool) {
+    init(nominee: Nominee, isSelected: Bool, isWinner: Bool, isLocked: Bool, isSavedPick: Bool = false) {
+        self.isSavedPick = isSavedPick
         let subtitleText = nominee.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.subtitle = subtitleText.isEmpty ? nil : subtitleText
 
@@ -142,5 +145,29 @@ nonisolated struct NomineePosterCellState: Equatable {
     /// False when the card itself plays the trailer, so VoiceOver doesn't announce the same action twice.
     var playButtonIsAccessibilityElement: Bool {
         return showsPlayButton && cardTapAction != .playTrailer
+    }
+
+    /// True when tapping the card removes the pick: it is picked, voting is open, and the pick hasn't been submitted.
+    var tapRemovesPick: Bool {
+        return cardTapAction == .select && showsSelection && !isSavedPick
+    }
+
+    /// The VoiceOver hint for the card, or nil when it needs none.
+    var cardAccessibilityHint: String? {
+        return tapRemovesPick ? "Removes your pick" : nil
+    }
+}
+
+/// How a tap on a nominee card changes the pick while voting is open.
+nonisolated enum NomineePick {
+    /// The pick after tapping a card.
+    /// Tapping another nominee picks it. Tapping the current pick goes back to the submitted pick,
+    /// or to no pick when nothing has been submitted. A submitted pick can't be removed here,
+    /// because the backend has no way to delete a vote.
+    static func selection(afterTapping tappedId: String, current: String?, saved: String?) -> String? {
+        if tappedId == current {
+            return saved
+        }
+        return tappedId
     }
 }

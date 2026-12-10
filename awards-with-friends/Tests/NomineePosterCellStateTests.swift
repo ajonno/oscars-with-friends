@@ -18,9 +18,10 @@ final class NomineePosterCellStateTests: XCTestCase {
         _ nominee: Nominee,
         selected: Bool = false,
         winner: Bool = false,
-        locked: Bool = false
+        locked: Bool = false,
+        savedPick: Bool = false
     ) -> NomineePosterCellState {
-        NomineePosterCellState(nominee: nominee, isSelected: selected, isWinner: winner, isLocked: locked)
+        NomineePosterCellState(nominee: nominee, isSelected: selected, isWinner: winner, isLocked: locked, isSavedPick: savedPick)
     }
 
     // MARK: - Title
@@ -269,5 +270,79 @@ final class NomineePosterCellStateTests: XCTestCase {
 
         let withoutTrailer = makeState(makeNominee(trailer: nil), locked: true)
         XCTAssertFalse(withoutTrailer.playButtonIsAccessibilityElement)
+    }
+
+    // MARK: - Unpick
+
+    func testSavedPickDefaultsToFalse() {
+        let state = makeState(makeNominee())
+        XCTAssertFalse(state.isSavedPick)
+
+        let saved = makeState(makeNominee(), savedPick: true)
+        XCTAssertTrue(saved.isSavedPick)
+    }
+
+    func testTapRemovesUnsavedPick() {
+        let state = makeState(makeNominee(), selected: true, locked: false, savedPick: false)
+        XCTAssertTrue(state.tapRemovesPick)
+    }
+
+    func testTapKeepsSavedPick() {
+        let state = makeState(makeNominee(), selected: true, locked: false, savedPick: true)
+        XCTAssertFalse(state.tapRemovesPick)
+    }
+
+    func testTapRemovesPickFalseWhenNotSelected() {
+        let state = makeState(makeNominee(), selected: false, locked: false)
+        XCTAssertFalse(state.tapRemovesPick)
+
+        let savedButNotSelected = makeState(makeNominee(), selected: false, locked: false, savedPick: true)
+        XCTAssertFalse(savedButNotSelected.tapRemovesPick)
+    }
+
+    func testTapRemovesPickFalseWhenLocked() {
+        let state = makeState(makeNominee(), selected: true, locked: true, savedPick: false)
+        XCTAssertFalse(state.tapRemovesPick)
+
+        let withTrailer = makeState(makeNominee(trailer: "abc"), selected: true, locked: true, savedPick: false)
+        XCTAssertFalse(withTrailer.tapRemovesPick)
+    }
+
+    func testHintForRemovablePick() {
+        let state = makeState(makeNominee(), selected: true, locked: false, savedPick: false)
+        XCTAssertEqual(state.cardAccessibilityHint, "Removes your pick")
+    }
+
+    func testNoHintOtherwise() {
+        let notSelected = makeState(makeNominee(), selected: false, locked: false)
+        XCTAssertNil(notSelected.cardAccessibilityHint)
+
+        let savedPick = makeState(makeNominee(), selected: true, locked: false, savedPick: true)
+        XCTAssertNil(savedPick.cardAccessibilityHint)
+
+        let locked = makeState(makeNominee(), selected: true, locked: true)
+        XCTAssertNil(locked.cardAccessibilityHint)
+
+        let lockedWithTrailer = makeState(makeNominee(trailer: "abc"), selected: false, locked: true)
+        XCTAssertNil(lockedWithTrailer.cardAccessibilityHint)
+    }
+
+    func testSelectionPicksAnotherNominee() {
+        XCTAssertEqual(NomineePick.selection(afterTapping: "b", current: "a", saved: nil), "b")
+        XCTAssertEqual(NomineePick.selection(afterTapping: "b", current: nil, saved: nil), "b")
+        XCTAssertEqual(NomineePick.selection(afterTapping: "b", current: "a", saved: "a"), "b")
+        XCTAssertEqual(NomineePick.selection(afterTapping: "b", current: "c", saved: "a"), "b")
+    }
+
+    func testSelectionClearsUnsavedPickWithNothingSaved() {
+        XCTAssertNil(NomineePick.selection(afterTapping: "a", current: "a", saved: nil))
+    }
+
+    func testSelectionRevertsToSavedPick() {
+        XCTAssertEqual(NomineePick.selection(afterTapping: "b", current: "b", saved: "a"), "a")
+    }
+
+    func testSelectionKeepsSavedPickWhenTappedAgain() {
+        XCTAssertEqual(NomineePick.selection(afterTapping: "a", current: "a", saved: "a"), "a")
     }
 }
