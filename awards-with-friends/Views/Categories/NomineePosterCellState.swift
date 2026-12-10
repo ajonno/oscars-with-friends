@@ -7,6 +7,16 @@ nonisolated enum NomineePosterBorder: Equatable {
     case winner
 }
 
+/// What tapping the whole nominee card does.
+nonisolated enum NomineePosterTapAction: Equatable {
+    /// Picks the nominee (voting open).
+    case select
+    /// Plays the trailer (can't pick, nominee has a trailer).
+    case playTrailer
+    /// Nothing (can't pick, no trailer).
+    case none
+}
+
 /// Display state for one nominee cell in the poster grid.
 /// Pure value type with no SwiftUI so it can be unit tested.
 nonisolated struct NomineePosterCellState: Equatable {
@@ -93,5 +103,44 @@ nonisolated struct NomineePosterCellState: Equatable {
     /// The spoken label for the play button.
     var playButtonAccessibilityLabel: String {
         return "Play trailer for " + title
+    }
+
+    /// What tapping the card does: pick while selectable, otherwise play the trailer if there is one.
+    var cardTapAction: NomineePosterTapAction {
+        if isSelectable {
+            return .select
+        }
+        if hasTrailer {
+            return .playTrailer
+        }
+        return .none
+    }
+
+    /// The spoken label for the whole card. A card that plays the trailer is labelled like the play button.
+    var cardAccessibilityLabel: String {
+        if cardTapAction == .playTrailer {
+            return playButtonAccessibilityLabel
+        }
+        return accessibilityLabel
+    }
+
+    /// Extra spoken detail for a card that plays the trailer: the subtitle and the winner state, or nil when neither applies.
+    var cardAccessibilityValue: String? {
+        guard cardTapAction == .playTrailer else {
+            return nil
+        }
+        var parts: [String] = []
+        if let subtitle = subtitle {
+            parts.append(subtitle)
+        }
+        if showsWinner {
+            parts.append("Winner")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// False when the card itself plays the trailer, so VoiceOver doesn't announce the same action twice.
+    var playButtonIsAccessibilityElement: Bool {
+        return showsPlayButton && cardTapAction != .playTrailer
     }
 }

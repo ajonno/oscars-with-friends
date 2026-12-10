@@ -181,4 +181,93 @@ final class NomineePosterCellStateTests: XCTestCase {
         let quoted = makeState(makeNominee(title: "\"El Mal\"", trailer: "abc"))
         XCTAssertEqual(quoted.playButtonAccessibilityLabel, "Play trailer for \"El Mal\"")
     }
+
+    // MARK: - Card tap action
+
+    func testCardTapSelectsWhenUnlocked() {
+        let withTrailer = makeState(makeNominee(trailer: "abc"))
+        XCTAssertEqual(withTrailer.cardTapAction, .select)
+
+        let withoutTrailer = makeState(makeNominee(trailer: nil))
+        XCTAssertEqual(withoutTrailer.cardTapAction, .select)
+    }
+
+    func testCardTapPlaysTrailerWhenLockedWithTrailer() {
+        let state = makeState(makeNominee(trailer: "abc"), locked: true)
+        XCTAssertEqual(state.cardTapAction, .playTrailer)
+    }
+
+    func testCardTapDoesNothingWhenLockedWithoutTrailer() {
+        let withoutTrailer = makeState(makeNominee(trailer: nil), locked: true)
+        XCTAssertEqual(withoutTrailer.cardTapAction, .none)
+
+        let blankTrailer = makeState(makeNominee(trailer: "  \n"), locked: true)
+        XCTAssertEqual(blankTrailer.cardTapAction, .none)
+    }
+
+    func testCardTapPlaysTrailerForLockedWinner() {
+        let state = makeState(makeNominee(trailer: "abc"), winner: true, locked: true)
+        XCTAssertEqual(state.cardTapAction, .playTrailer)
+    }
+
+    func testCardTapSelectsWhenSelectedAndUnlocked() {
+        let state = makeState(makeNominee(trailer: "abc"), selected: true, locked: false)
+        XCTAssertEqual(state.cardTapAction, .select)
+    }
+
+    func testCardAccessibilityLabelWhenSelectable() {
+        let state = makeState(makeNominee(title: "Anora", subtitle: "Sean Baker", trailer: "abc"))
+        XCTAssertEqual(state.cardAccessibilityLabel, "Anora, Sean Baker")
+    }
+
+    func testCardAccessibilityLabelWhenPlayingTrailer() {
+        let state = makeState(makeNominee(title: "Anora", subtitle: "Sean Baker", trailer: "abc"), winner: true, locked: true)
+        XCTAssertEqual(state.cardAccessibilityLabel, "Play trailer for Anora")
+    }
+
+    func testCardAccessibilityLabelWhenNoAction() {
+        let state = makeState(makeNominee(title: "Anora", subtitle: "Sean Baker", trailer: nil), winner: true, locked: true)
+        XCTAssertEqual(state.cardAccessibilityLabel, "Anora, Sean Baker, Winner")
+    }
+
+    func testCardAccessibilityValueWhenPlayingTrailer() {
+        let subtitleAndWinner = makeState(makeNominee(subtitle: "Sean Baker", trailer: "abc"), winner: true, locked: true)
+        XCTAssertEqual(subtitleAndWinner.cardAccessibilityValue, "Sean Baker, Winner")
+
+        let trimmedSubtitle = makeState(makeNominee(subtitle: "  Sean Baker  ", trailer: "abc"), winner: false, locked: true)
+        XCTAssertEqual(trimmedSubtitle.cardAccessibilityValue, "Sean Baker")
+
+        let winnerOnly = makeState(makeNominee(subtitle: nil, trailer: "abc"), winner: true, locked: true)
+        XCTAssertEqual(winnerOnly.cardAccessibilityValue, "Winner")
+
+        let neither = makeState(makeNominee(subtitle: nil, trailer: "abc"), winner: false, locked: true)
+        XCTAssertNil(neither.cardAccessibilityValue)
+
+        let blankSubtitle = makeState(makeNominee(subtitle: "   ", trailer: "abc"), winner: false, locked: true)
+        XCTAssertNil(blankSubtitle.cardAccessibilityValue)
+    }
+
+    func testCardAccessibilityValueNilWhenNotPlayingTrailer() {
+        let selectable = makeState(makeNominee(subtitle: "Sean Baker", trailer: "abc"), winner: false, locked: false)
+        XCTAssertNil(selectable.cardAccessibilityValue)
+
+        let lockedWithoutTrailer = makeState(makeNominee(subtitle: "Sean Baker", trailer: nil), winner: true, locked: true)
+        XCTAssertNil(lockedWithoutTrailer.cardAccessibilityValue)
+    }
+
+    func testPlayButtonIsAccessibilityElementWhenSelectable() {
+        let withTrailer = makeState(makeNominee(trailer: "abc"), locked: false)
+        XCTAssertTrue(withTrailer.playButtonIsAccessibilityElement)
+
+        let withoutTrailer = makeState(makeNominee(trailer: nil), locked: false)
+        XCTAssertFalse(withoutTrailer.playButtonIsAccessibilityElement)
+    }
+
+    func testPlayButtonNotAccessibilityElementWhenCardPlaysTrailer() {
+        let withTrailer = makeState(makeNominee(trailer: "abc"), locked: true)
+        XCTAssertFalse(withTrailer.playButtonIsAccessibilityElement)
+
+        let withoutTrailer = makeState(makeNominee(trailer: nil), locked: true)
+        XCTAssertFalse(withoutTrailer.playButtonIsAccessibilityElement)
+    }
 }

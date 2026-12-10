@@ -57,23 +57,32 @@ struct NomineePosterCell: View {
             .overlay(alignment: .top) {
                 if state.showsPlayButton {
                     playButtonLayer
+                        .accessibilityHidden(!state.playButtonIsAccessibilityElement)
                 }
             }
     }
 
     @ViewBuilder
     private var cellContent: some View {
-        if state.isSelectable {
+        switch state.cardTapAction {
+        case .select:
             Button(action: onSelect) {
                 card
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(state.accessibilityLabel)
+            .accessibilityLabel(state.cardAccessibilityLabel)
             .accessibilityAddTraits(state.showsSelection ? .isSelected : [])
-        } else {
+        case .playTrailer:
+            Button(action: onPlayTrailer) {
+                card
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(state.cardAccessibilityLabel)
+            .accessibilityValue(state.cardAccessibilityValue ?? "")
+        case .none:
             card
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(state.accessibilityLabel)
+                .accessibilityLabel(state.cardAccessibilityLabel)
         }
     }
 
