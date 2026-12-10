@@ -1,6 +1,14 @@
 import SwiftUI
 import Kingfisher
 
+/// Where the trailer play button sits on the poster.
+enum NomineePlayButtonPlacement {
+    /// Bottom-right corner (default).
+    case corner
+    /// Centre of the poster, larger. Used for Best Picture categories.
+    case center
+}
+
 /// Sizes for the nominee poster grid. Android copies these values.
 enum NomineePosterMetrics {
     static let posterAspectRatio: CGFloat = 5.0 / 7.0   // width / height
@@ -13,6 +21,8 @@ enum NomineePosterMetrics {
     static let playDiameter: CGFloat = 36
     static let playTapTarget: CGFloat = 44
     static let playGlyphSize: CGFloat = 15
+    static let centerPlayDiameter: CGFloat = 48
+    static let centerPlayGlyphSize: CGFloat = 20
     static let photoToTextSpacing: CGFloat = 8
     static let titleToSubtitleSpacing: CGFloat = 2
     static let columnMinimum: CGFloat = 135
@@ -38,6 +48,7 @@ struct NomineePosterCell: View {
     let state: NomineePosterCellState
     let onSelect: () -> Void
     let onPlayTrailer: () -> Void
+    var playButtonPlacement: NomineePlayButtonPlacement = .corner
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -165,22 +176,46 @@ struct NomineePosterCell: View {
         Color.clear
             .aspectRatio(NomineePosterMetrics.posterAspectRatio, contentMode: .fit)
             .allowsHitTesting(false)
-            .overlay(alignment: .bottomTrailing) {
-                Button(action: onPlayTrailer) {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: NomineePosterMetrics.playGlyphSize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .offset(x: 1.5)
-                        .frame(width: NomineePosterMetrics.playDiameter, height: NomineePosterMetrics.playDiameter)
-                        .background(Circle().fill(NomineePosterColors.playFill))
-                        .overlay(Circle().strokeBorder(NomineePosterColors.playRing, lineWidth: NomineePosterMetrics.badgeRingWidth))
-                        .frame(width: NomineePosterMetrics.playTapTarget, height: NomineePosterMetrics.playTapTarget)
-                        .contentShape(Rectangle())
+            .overlay(alignment: playButtonPlacement == .center ? .center : .bottomTrailing) {
+                switch playButtonPlacement {
+                case .corner:
+                    cornerPlayButton
+                case .center:
+                    centerPlayButton
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(state.playButtonAccessibilityLabel)
-                .padding(NomineePosterMetrics.badgeInset - (NomineePosterMetrics.playTapTarget - NomineePosterMetrics.playDiameter) / 2)
             }
+    }
+
+    private var cornerPlayButton: some View {
+        Button(action: onPlayTrailer) {
+            Image(systemName: "play.fill")
+                .font(.system(size: NomineePosterMetrics.playGlyphSize, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .offset(x: 1.5)
+                .frame(width: NomineePosterMetrics.playDiameter, height: NomineePosterMetrics.playDiameter)
+                .background(Circle().fill(NomineePosterColors.playFill))
+                .overlay(Circle().strokeBorder(NomineePosterColors.playRing, lineWidth: NomineePosterMetrics.badgeRingWidth))
+                .frame(width: NomineePosterMetrics.playTapTarget, height: NomineePosterMetrics.playTapTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(state.playButtonAccessibilityLabel)
+        .padding(NomineePosterMetrics.badgeInset - (NomineePosterMetrics.playTapTarget - NomineePosterMetrics.playDiameter) / 2)
+    }
+
+    private var centerPlayButton: some View {
+        Button(action: onPlayTrailer) {
+            Image(systemName: "play.fill")
+                .font(.system(size: NomineePosterMetrics.centerPlayGlyphSize, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .offset(x: 2)
+                .frame(width: NomineePosterMetrics.centerPlayDiameter, height: NomineePosterMetrics.centerPlayDiameter)
+                .background(Circle().fill(NomineePosterColors.playFill))
+                .overlay(Circle().strokeBorder(NomineePosterColors.playRing, lineWidth: NomineePosterMetrics.badgeRingWidth))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(state.playButtonAccessibilityLabel)
     }
 }
 
@@ -192,6 +227,7 @@ struct NomineePosterGrid: View {
     let isWinner: (String) -> Bool
     let onSelect: (Nominee) -> Void
     let onPlayTrailer: (Nominee) -> Void
+    var playButtonPlacement: NomineePlayButtonPlacement = .corner
 
     private let columns = [
         GridItem(
@@ -212,7 +248,8 @@ struct NomineePosterGrid: View {
                         isLocked: isLocked
                     ),
                     onSelect: { onSelect(nominee) },
-                    onPlayTrailer: { onPlayTrailer(nominee) }
+                    onPlayTrailer: { onPlayTrailer(nominee) },
+                    playButtonPlacement: playButtonPlacement
                 )
             }
         }
@@ -229,6 +266,22 @@ struct NomineePosterGrid: View {
             isWinner: { _ in false },
             onSelect: { _ in },
             onPlayTrailer: { _ in }
+        )
+        .padding(16)
+    }
+}
+
+#Preview("Nominee poster grid – Best Picture") {
+    let nominees = Nominee.previewList
+    ScrollView {
+        NomineePosterGrid(
+            nominees: nominees,
+            selectedNomineeId: nominees.first?.id,
+            isLocked: false,
+            isWinner: { _ in false },
+            onSelect: { _ in },
+            onPlayTrailer: { _ in },
+            playButtonPlacement: .center
         )
         .padding(16)
     }

@@ -393,7 +393,8 @@ struct CategoryViewSheet: View {
                             onPlayTrailer: { nominee in
                                 trailerYouTubeId = nominee.trailerYouTubeId?
                                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                            }
+                            },
+                            playButtonPlacement: BestPictureCategory.matches(categoryName: category.name) ? .center : .corner
                         )
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                         .listRowBackground(Color.clear)
