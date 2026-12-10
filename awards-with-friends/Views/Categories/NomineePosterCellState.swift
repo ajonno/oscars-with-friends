@@ -1,0 +1,97 @@
+import Foundation
+
+/// Which border the nominee photo gets in the poster grid.
+nonisolated enum NomineePosterBorder: Equatable {
+    case none
+    case selected
+    case winner
+}
+
+/// Display state for one nominee cell in the poster grid.
+/// Pure value type with no SwiftUI so it can be unit tested.
+nonisolated struct NomineePosterCellState: Equatable {
+    /// The nominee title, exactly as given.
+    let title: String
+    /// The trimmed subtitle, or nil when there is none.
+    let subtitle: String?
+    /// The http or https image URL to load (small TMDB sizes upgraded), or nil when no usable image is given.
+    let imageURL: URL?
+    /// Whether the user has selected this nominee.
+    let isSelected: Bool
+    /// Whether this nominee won the category.
+    let isWinner: Bool
+    /// Whether voting is locked for the category.
+    let isLocked: Bool
+    /// Whether the nominee has a trailer that can be played.
+    let hasTrailer: Bool
+
+    init(nominee: Nominee, isSelected: Bool, isWinner: Bool, isLocked: Bool) {
+        let subtitleText = nominee.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.subtitle = subtitleText.isEmpty ? nil : subtitleText
+
+        let imageText = nominee.imageUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        var resolvedURL: URL? = nil
+        if !imageText.isEmpty, let url = URL(string: imageText), let scheme = url.scheme?.lowercased() {
+            if scheme == "http" || scheme == "https" {
+                resolvedURL = NomineeImageURL.displayURL(for: url)
+            }
+        }
+        self.imageURL = resolvedURL
+
+        self.title = nominee.title
+        self.isSelected = isSelected
+        self.isWinner = isWinner
+        self.isLocked = isLocked
+
+        let trailerText = nominee.trailerYouTubeId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.hasTrailer = !trailerText.isEmpty
+    }
+
+    /// True when the nominee can be picked, which is false once voting is locked.
+    var isSelectable: Bool {
+        return !isLocked
+    }
+
+    /// True when the selection mark should show, which needs a selection and an unlocked category.
+    var showsSelection: Bool {
+        return isSelected && !isLocked
+    }
+
+    /// True when the winner mark should show, whether or not voting is locked.
+    var showsWinner: Bool {
+        return isWinner
+    }
+
+    /// True when the play button should show, whether or not voting is locked.
+    var showsPlayButton: Bool {
+        return hasTrailer
+    }
+
+    /// The border for the photo, where a winner takes precedence over a selection.
+    var border: NomineePosterBorder {
+        if showsWinner {
+            return .winner
+        }
+        if showsSelection {
+            return .selected
+        }
+        return .none
+    }
+
+    /// The spoken label for the cell, built from the title, subtitle and winner state.
+    var accessibilityLabel: String {
+        var label = title
+        if let subtitle = subtitle {
+            label += ", " + subtitle
+        }
+        if showsWinner {
+            label += ", Winner"
+        }
+        return label
+    }
+
+    /// The spoken label for the play button.
+    var playButtonAccessibilityLabel: String {
+        return "Play trailer for " + title
+    }
+}

@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EFD0A10C2F1BE00000AAAAAA /* NomineeImageURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */; };
+		EFD0A10A2F1BE00000AAAAAA /* NomineeImageURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A1092F1BE00000AAAAAA /* NomineeImageURL.swift */; };
+		EFD0A1082F1BE00000AAAAAA /* NomineePosterCellStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A1072F1BE00000AAAAAA /* NomineePosterCellStateTests.swift */; };
+		EFD0A1062F1BE00000AAAAAA /* JoinCompetitionStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A1052F1BE00000AAAAAA /* JoinCompetitionStrip.swift */; };
+		EFD0A1042F1BE00000AAAAAA /* NomineePosterGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A1032F1BE00000AAAAAA /* NomineePosterGrid.swift */; };
+		EFD0A1022F1BE00000AAAAAA /* NomineePosterCellState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A1012F1BE00000AAAAAA /* NomineePosterCellState.swift */; };
 		EFD7E0022F17E00000666666 /* NotificationPromptPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0012F17E00000666666 /* NotificationPromptPolicy.swift */; };
 		EFAB10022F1AE00000999999 /* CeremonyYearGrouping.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAB10012F1AE00000999999 /* CeremonyYearGrouping.swift */; };
 		EFAB10042F1AE00000999999 /* CeremonyYearGroupingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAB10032F1AE00000999999 /* CeremonyYearGroupingTests.swift */; };
@@ -81,6 +87,12 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineeImageURLTests.swift; sourceTree = "<group>"; };
+		EFD0A1092F1BE00000AAAAAA /* NomineeImageURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineeImageURL.swift; sourceTree = "<group>"; };
+		EFD0A1072F1BE00000AAAAAA /* NomineePosterCellStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineePosterCellStateTests.swift; sourceTree = "<group>"; };
+		EFD0A1052F1BE00000AAAAAA /* JoinCompetitionStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinCompetitionStrip.swift; sourceTree = "<group>"; };
+		EFD0A1032F1BE00000AAAAAA /* NomineePosterGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineePosterGrid.swift; sourceTree = "<group>"; };
+		EFD0A1012F1BE00000AAAAAA /* NomineePosterCellState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineePosterCellState.swift; sourceTree = "<group>"; };
 		EFD7E0012F17E00000666666 /* NotificationPromptPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptPolicy.swift; sourceTree = "<group>"; };
 		EFD7E0032F17E00000666666 /* NotificationPromptCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptCoordinator.swift; sourceTree = "<group>"; };
 		EFD7E0052F17E00000666666 /* NotificationPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptView.swift; sourceTree = "<group>"; };
@@ -253,6 +265,10 @@
 			isa = PBXGroup;
 			children = (
 				EFA1B0002F11A00A0072649D /* TrailerPlayerView.swift */,
+				EFD0A1092F1BE00000AAAAAA /* NomineeImageURL.swift */,
+				EFD0A1052F1BE00000AAAAAA /* JoinCompetitionStrip.swift */,
+				EFD0A1032F1BE00000AAAAAA /* NomineePosterGrid.swift */,
+				EFD0A1012F1BE00000AAAAAA /* NomineePosterCellState.swift */,
 			);
 			path = Categories;
 			sourceTree = "<group>";
@@ -338,6 +354,8 @@
 				EFE8F0032F18E00000777777 /* SignOutCoordinatorTests.swift */,
 				EFE8F0052F18E00000777777 /* ForegroundPresentationTests.swift */,
 				EFF9A0032F19E00000888888 /* UserProfileSetupTests.swift */,
+				EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */,
+				EFD0A1072F1BE00000AAAAAA /* NomineePosterCellStateTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -490,6 +508,10 @@
 				EFEEBD222F06704A0072649D /* Category.swift in Sources */,
 				EF368C5D2F07619800612459 /* EventType.swift in Sources */,
 				EFA1B0012F11A00A0072649D /* TrailerPlayerView.swift in Sources */,
+				EFD0A10A2F1BE00000AAAAAA /* NomineeImageURL.swift in Sources */,
+				EFD0A1062F1BE00000AAAAAA /* JoinCompetitionStrip.swift in Sources */,
+				EFD0A1042F1BE00000AAAAAA /* NomineePosterGrid.swift in Sources */,
+				EFD0A1022F1BE00000AAAAAA /* NomineePosterCellState.swift in Sources */,
 				EFEEBD242F06704A0072649D /* Ceremony.swift in Sources */,
 				EFAB10022F1AE00000999999 /* CeremonyYearGrouping.swift in Sources */,
 				EFEEBD252F06704A0072649D /* Competition.swift in Sources */,
@@ -518,6 +540,8 @@
 				EFE8F0042F18E00000777777 /* SignOutCoordinatorTests.swift in Sources */,
 				EFE8F0062F18E00000777777 /* ForegroundPresentationTests.swift in Sources */,
 				EFF9A0042F19E00000888888 /* UserProfileSetupTests.swift in Sources */,
+				EFD0A10C2F1BE00000AAAAAA /* NomineeImageURLTests.swift in Sources */,
+				EFD0A1082F1BE00000AAAAAA /* NomineePosterCellStateTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

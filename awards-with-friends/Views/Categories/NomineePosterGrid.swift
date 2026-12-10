@@ -1,0 +1,235 @@
+import SwiftUI
+import Kingfisher
+
+/// Sizes for the nominee poster grid. Android copies these values.
+enum NomineePosterMetrics {
+    static let posterAspectRatio: CGFloat = 5.0 / 7.0   // width / height
+    static let cornerRadius: CGFloat = 8
+    static let borderWidth: CGFloat = 2
+    static let badgeDiameter: CGFloat = 24
+    static let badgeGlyphSize: CGFloat = 12
+    static let badgeRingWidth: CGFloat = 1.5
+    static let badgeInset: CGFloat = 6
+    static let playDiameter: CGFloat = 36
+    static let playTapTarget: CGFloat = 44
+    static let playGlyphSize: CGFloat = 15
+    static let photoToTextSpacing: CGFloat = 8
+    static let titleToSubtitleSpacing: CGFloat = 2
+    static let columnMinimum: CGFloat = 135
+    static let columnMaximum: CGFloat = 240
+    static let columnSpacing: CGFloat = 12
+    static let rowSpacing: CGFloat = 20
+}
+
+/// Colours for the nominee poster grid. Android copies these values.
+enum NomineePosterColors {
+    static let selected = Color.blue                                     // system blue
+    static let winnerGold = Color(red: 0.831, green: 0.627, blue: 0.090) // #D4A017
+    static let badgeGlyph = Color.white
+    static let badgeRing = Color.white
+    static let badgeShadow = Color.black.opacity(0.3)
+    static let playFill = Color.black.opacity(0.55)
+    static let playRing = Color.white.opacity(0.9)
+    static let placeholderFill = Color.gray.opacity(0.2)
+}
+
+/// One nominee tile in the poster grid: poster, title, optional subtitle and an optional trailer button.
+struct NomineePosterCell: View {
+    let state: NomineePosterCellState
+    let onSelect: () -> Void
+    let onPlayTrailer: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        cellContent
+            .overlay(alignment: .top) {
+                if state.showsPlayButton {
+                    playButtonLayer
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var cellContent: some View {
+        if state.isSelectable {
+            Button(action: onSelect) {
+                card
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(state.accessibilityLabel)
+            .accessibilityAddTraits(state.showsSelection ? .isSelected : [])
+        } else {
+            card
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(state.accessibilityLabel)
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: NomineePosterMetrics.photoToTextSpacing) {
+            poster
+            VStack(alignment: .leading, spacing: NomineePosterMetrics.titleToSubtitleSpacing) {
+                Text(state.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(titleLineLimit)
+                    .multilineTextAlignment(.leading)
+                if let subtitle = state.subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(subtitleLineLimit)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
+    }
+
+    private var titleLineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 4 : 2 }
+
+    private var subtitleLineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 2 }
+
+    private var posterShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: NomineePosterMetrics.cornerRadius, style: .continuous)
+    }
+
+    private var poster: some View {
+        Color.clear
+            .aspectRatio(NomineePosterMetrics.posterAspectRatio, contentMode: .fit)
+            .background(NomineePosterColors.placeholderFill)
+            .overlay { posterImage }
+            .clipShape(posterShape)
+            .contentShape(posterShape)
+            .overlay { borderOverlay }
+            .overlay(alignment: .topLeading) {
+                if state.showsSelection {
+                    badge(systemName: "checkmark", fill: NomineePosterColors.selected)
+                        .padding(NomineePosterMetrics.badgeInset)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if state.showsWinner {
+                    badge(systemName: "trophy.fill", fill: NomineePosterColors.winnerGold)
+                        .padding(NomineePosterMetrics.badgeInset)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private var posterImage: some View {
+        if let url = state.imageURL {
+            KFImage(url)
+                .placeholder { placeholderIcon }
+                .fade(duration: 0.25)
+                .resizable()
+                .scaledToFill()
+        } else {
+            placeholderIcon
+        }
+    }
+
+    private var placeholderIcon: some View {
+        Image(systemName: "photo")
+            .font(.title2)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var borderOverlay: some View {
+        switch state.border {
+        case .none:
+            EmptyView()
+        case .selected:
+            posterShape.strokeBorder(NomineePosterColors.selected, lineWidth: NomineePosterMetrics.borderWidth)
+        case .winner:
+            posterShape.strokeBorder(NomineePosterColors.winnerGold, lineWidth: NomineePosterMetrics.borderWidth)
+        }
+    }
+
+    private func badge(systemName: String, fill: Color) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: NomineePosterMetrics.badgeGlyphSize, weight: .bold))
+            .foregroundStyle(NomineePosterColors.badgeGlyph)
+            .frame(width: NomineePosterMetrics.badgeDiameter, height: NomineePosterMetrics.badgeDiameter)
+            .background(Circle().fill(fill))
+            .overlay(Circle().strokeBorder(NomineePosterColors.badgeRing, lineWidth: NomineePosterMetrics.badgeRingWidth))
+            .shadow(color: NomineePosterColors.badgeShadow, radius: 2, x: 0, y: 1)
+            .accessibilityHidden(true)
+    }
+
+    private var playButtonLayer: some View {
+        Color.clear
+            .aspectRatio(NomineePosterMetrics.posterAspectRatio, contentMode: .fit)
+            .allowsHitTesting(false)
+            .overlay(alignment: .bottomTrailing) {
+                Button(action: onPlayTrailer) {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: NomineePosterMetrics.playGlyphSize, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .offset(x: 1.5)
+                        .frame(width: NomineePosterMetrics.playDiameter, height: NomineePosterMetrics.playDiameter)
+                        .background(Circle().fill(NomineePosterColors.playFill))
+                        .overlay(Circle().strokeBorder(NomineePosterColors.playRing, lineWidth: NomineePosterMetrics.badgeRingWidth))
+                        .frame(width: NomineePosterMetrics.playTapTarget, height: NomineePosterMetrics.playTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(state.playButtonAccessibilityLabel)
+                .padding(NomineePosterMetrics.badgeInset - (NomineePosterMetrics.playTapTarget - NomineePosterMetrics.playDiameter) / 2)
+            }
+    }
+}
+
+/// Adaptive grid of nominee poster tiles, one tile per nominee.
+struct NomineePosterGrid: View {
+    let nominees: [Nominee]
+    let selectedNomineeId: String?
+    let isLocked: Bool
+    let isWinner: (String) -> Bool
+    let onSelect: (Nominee) -> Void
+    let onPlayTrailer: (Nominee) -> Void
+
+    private let columns = [
+        GridItem(
+            .adaptive(minimum: NomineePosterMetrics.columnMinimum, maximum: NomineePosterMetrics.columnMaximum),
+            spacing: NomineePosterMetrics.columnSpacing,
+            alignment: .top
+        )
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: NomineePosterMetrics.rowSpacing) {
+            ForEach(nominees) { nominee in
+                NomineePosterCell(
+                    state: NomineePosterCellState(
+                        nominee: nominee,
+                        isSelected: selectedNomineeId == nominee.id,
+                        isWinner: isWinner(nominee.id),
+                        isLocked: isLocked
+                    ),
+                    onSelect: { onSelect(nominee) },
+                    onPlayTrailer: { onPlayTrailer(nominee) }
+                )
+            }
+        }
+    }
+}
+
+#Preview("Nominee poster grid") {
+    let nominees = Nominee.previewList
+    ScrollView {
+        NomineePosterGrid(
+            nominees: nominees,
+            selectedNomineeId: nominees.first?.id,
+            isLocked: false,
+            isWinner: { _ in false },
+            onSelect: { _ in },
+            onPlayTrailer: { _ in }
+        )
+        .padding(16)
+    }
+}

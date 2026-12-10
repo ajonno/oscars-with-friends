@@ -306,13 +306,9 @@ struct CategoryViewSheet: View {
         !category.isVotingLocked && !category.hasWinner && hasActiveCompetition
     }
 
-    private var votingDisabledReason: String? {
-        if category.hasWinner { return nil }
-        if category.isVotingLocked { return nil }
-        if !hasActiveCompetition {
-            return "Join a competition to vote on awards!"
-        }
-        return nil
+    /// Voting would be open, but the user has no open competition for this ceremony.
+    private var showsJoinCompetitionStrip: Bool {
+        !category.hasWinner && !category.isVotingLocked && !hasActiveCompetition
     }
 
     private var hasChanges: Bool {
@@ -350,7 +346,7 @@ struct CategoryViewSheet: View {
                             }
 
                             if let url = URL(string: winner.imageUrl) {
-                                KFImage(url)
+                                KFImage(NomineeImageURL.displayURL(for: url))
                                     .placeholder {
                                         ProgressView()
                                             .frame(height: 200)
@@ -368,34 +364,12 @@ struct CategoryViewSheet: View {
                 }
 
                 // Join Competition Prompt
-                if let reason = votingDisabledReason {
+                if showsJoinCompetitionStrip {
                     Section {
-                        VStack(spacing: 12) {
-                            Image(systemName: "person.3.fill")
-                                .font(.largeTitle)
-                                .foregroundStyle(.blue)
-
-                            Text(reason)
-                                .font(.headline)
-                                .multilineTextAlignment(.center)
-
-                            Text("Create or join a competition with friends to start voting on the Oscars!")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-
-                            Button {
-                                dismiss()
-                                NotificationCenter.default.post(name: .switchToCompetitionsTab, object: nil)
-                            } label: {
-                                Text("Go to Competitions")
-                                    .fontWeight(.semibold)
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent)
+                        JoinCompetitionStrip {
+                            dismiss()
+                            NotificationCenter.default.post(name: .switchToCompetitionsTab, object: nil)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
                     }
                 }
 
@@ -405,37 +379,25 @@ struct CategoryViewSheet: View {
                         Text("No nominees available")
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(category.nominees) { nominee in
-                            let isDefinitelyLocked = category.isVotingLocked || category.hasWinner || !hasActiveCompetition
-                            NomineeVoteRow(
-                                nominee: nominee,
-                                isSelected: selectedNomineeId == nominee.id,
-                                isWinner: category.isCorrectNominee(nominee.id),
-                                isLocked: isDefinitelyLocked,
-                                hasTrailer: nominee.trailerYouTubeId != nil,
-                                showsInlineTrailerButton: usesDesktopTrailerControls,
-                                onTrailerTap: {
-                                    trailerYouTubeId = nominee.trailerYouTubeId
-                                },
-                                onTap: {
-                                    if !isDefinitelyLocked {
-                                        withAnimation(.easeInOut(duration: 0.2)) {
-                                            selectedNomineeId = nominee.id
-                                        }
-                                    }
+                        NomineePosterGrid(
+                            nominees: category.nominees,
+                            selectedNomineeId: selectedNomineeId,
+                            isLocked: !canVote,
+                            isWinner: { category.isCorrectNominee($0) },
+                            onSelect: { nominee in
+                                guard canVote else { return }
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    selectedNomineeId = nominee.id
                                 }
-                            )
-                            .swipeActions(edge: .trailing) {
-                                if !usesDesktopTrailerControls, nominee.trailerYouTubeId != nil {
-                                    Button {
-                                        trailerYouTubeId = nominee.trailerYouTubeId
-                                    } label: {
-                                        Label("Trailer", systemImage: "play.circle")
-                                    }
-                                    .tint(.blue)
-                                }
+                            },
+                            onPlayTrailer: { nominee in
+                                trailerYouTubeId = nominee.trailerYouTubeId?
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
                             }
-                        }
+                        )
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     }
                 } header: {
                     Text(canVote ? "Select your prediction" : "Nominees")
@@ -485,7 +447,7 @@ struct CategoryViewSheet: View {
             }
             .navigationTitle(category.name)
             .navigationBarTitleDisplayMode(.inline)
-            .contentMargins(.top, category.hasWinner || votingDisabledReason != nil ? 8 : -10, for: .scrollContent)
+            .contentMargins(.top, category.hasWinner || showsJoinCompetitionStrip ? 8 : -10, for: .scrollContent)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") {
@@ -588,140 +550,6 @@ struct CategoryViewSheet: View {
     }
 }
 
-struct NomineeVoteRow: View {
-    let nominee: Nominee
-    let isSelected: Bool
-    let isWinner: Bool
-    let isLocked: Bool
-    var hasTrailer: Bool = false
-    var showsInlineTrailerButton: Bool = false
-    var onTrailerTap: (() -> Void)?
-    let onTap: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if !isLocked {
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isSelected ? .blue : .gray)
-                    .font(.title2)
-            }
-
-            if let url = URL(string: nominee.imageUrl) {
-                KFImage(url)
-                    .placeholder {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.gray.opacity(0.2))
-                    }
-                    .fade(duration: 0.25)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 50, height: 70)
-                    .cornerRadius(6)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(nominee.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-
-                if let subtitle = nominee.subtitle {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                if hasTrailer {
-                    HStack(spacing: 3) {
-                        Image(systemName: "play.circle")
-                        Text(showsInlineTrailerButton ? "Click play for trailer" : "Swipe for trailer")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if showsInlineTrailerButton, hasTrailer, let onTrailerTap {
-                Button(action: onTrailerTap) {
-                    Image(systemName: "play.circle.fill")
-                        .font(.title2)
-                        .foregroundStyle(.blue)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Play trailer")
-            }
-
-            // Winner badge
-            if isWinner {
-                Label("Winner", systemImage: "trophy.fill")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.yellow.opacity(0.2))
-                    .cornerRadius(6)
-            }
-        }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if !isLocked {
-                onTap()
-            }
-        }
-    }
-}
-
-struct NomineeViewRow: View {
-    let nominee: Nominee
-    let isWinner: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            if let url = URL(string: nominee.imageUrl) {
-                KFImage(url)
-                    .placeholder {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(Color.gray.opacity(0.2))
-                    }
-                    .fade(duration: 0.25)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: 50, height: 70)
-                    .cornerRadius(6)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(nominee.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-
-                if let subtitle = nominee.subtitle {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer()
-
-            if isWinner {
-                Label("Winner", systemImage: "trophy.fill")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundStyle(.yellow)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.yellow.opacity(0.2))
-                    .cornerRadius(6)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
 // MARK: - Previews
 
 #Preview("Category Vote Sheet") {
@@ -737,36 +565,24 @@ private struct CategoryVoteSheetPreview: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(category.nominees) { nominee in
-                        NomineeVoteRow(
-                            nominee: nominee,
-                            isSelected: selectedNomineeId == nominee.id,
-                            isWinner: false,
-                            isLocked: false,
-                            onTap: {
-                                withAnimation(.easeInOut(duration: 0.2)) {
-                                    selectedNomineeId = nominee.id
-                                }
-                            }
-                        )
-                    }
+                    JoinCompetitionStrip(onGo: {})
+                }
 
-                    Button {
-                        // Preview action
-                    } label: {
-                        HStack {
-                            Spacer()
-                            Text("Submit Prediction")
-                                .fontWeight(.semibold)
-                            Spacer()
-                        }
-                        .padding(.vertical, 12)
-                        .background(selectedNomineeId != nil ? Color.blue : Color.gray.opacity(0.4))
-                        .foregroundStyle(.white)
-                        .cornerRadius(10)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(selectedNomineeId == nil)
+                Section {
+                    NomineePosterGrid(
+                        nominees: category.nominees,
+                        selectedNomineeId: selectedNomineeId,
+                        isLocked: false,
+                        isWinner: { _ in false },
+                        onSelect: { nominee in
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                selectedNomineeId = nominee.id
+                            }
+                        },
+                        onPlayTrailer: { _ in }
+                    )
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 } header: {
                     Text("Select your prediction")
