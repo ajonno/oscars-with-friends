@@ -9,6 +9,13 @@ struct CeremoniesListView: View {
     @State private var showInviteSheet = false
     /// Ceremony opened from a tapped notification.
     @State private var routedCeremony: Ceremony?
+    /// Earlier years the user has opened. Kept while the screen is alive (so coming back from a
+    /// ceremony keeps them open); empty again on each launch.
+    @State private var expandedYears: Set<Int> = []
+    /// Today's date for grouping; refreshed when the app comes back to the foreground so a new
+    /// day (or 1 July) regroups the list.
+    @State private var today = Date()
+    @Environment(\.scenePhase) private var scenePhase
 
     private var router: NotificationRouter { NotificationRouter.shared }
 
@@ -103,6 +110,11 @@ struct CeremoniesListView: View {
         .onChange(of: isLoading) {
             openRoutedCeremony()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                today = Date()
+            }
+        }
     }
 
     /// Opens the ceremony from a tapped notification once the list has loaded.
@@ -135,15 +147,59 @@ struct CeremoniesListView: View {
     }
 
     private var ceremoniesList: some View {
-        List(filteredCeremonies) { ceremony in
-            NavigationLink {
-                CeremonyDetailView(ceremony: ceremony)
-            } label: {
-                CeremonyRow(ceremony: ceremony)
+        let sections = CeremonyYearGrouping.sections(
+            for: filteredCeremonies,
+            today: today,
+            date: { $0.date?.dateValue() },
+            fallbackYear: { $0.year }
+        )
+
+        return List {
+            Section {
+                if sections.current.isEmpty {
+                    CurrentSeasonEmptyRow(year: sections.currentSeasonYear, eventName: selectedEvent)
+                } else {
+                    ForEach(sections.current) { ceremonyLink($0) }
+                }
+            } header: {
+                Text("This season · \(String(sections.currentSeasonYear))")
+            }
+
+            if !sections.previous.isEmpty {
+                Section("Previous seasons") {
+                    ForEach(sections.previous, id: \.year) { group in
+                        DisclosureGroup(isExpanded: expandedBinding(for: group.year)) {
+                            ForEach(group.items) { ceremonyLink($0) }
+                        } label: {
+                            CeremonyYearRow(year: group.year, count: group.items.count)
+                        }
+                    }
+                }
             }
         }
         .listStyle(.insetGrouped)
         .contentMargins(.top, 8, for: .scrollContent)
+    }
+
+    private func ceremonyLink(_ ceremony: Ceremony) -> some View {
+        NavigationLink {
+            CeremonyDetailView(ceremony: ceremony)
+        } label: {
+            CeremonyRow(ceremony: ceremony)
+        }
+    }
+
+    private func expandedBinding(for year: Int) -> Binding<Bool> {
+        Binding(
+            get: { expandedYears.contains(year) },
+            set: { isOpen in
+                if isOpen {
+                    expandedYears.insert(year)
+                } else {
+                    expandedYears.remove(year)
+                }
+            }
+        )
     }
 
     private func loadCeremonies() async {
@@ -257,6 +313,64 @@ struct CeremonyRow: View {
                 .foregroundStyle(.green)
                 .cornerRadius(4)
         }
+    }
+}
+
+struct CeremonyYearRow: View {
+    let year: Int
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: "calendar")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+                .frame(width: 50)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(year))
+                    .font(.headline)
+
+                Text(count == 1 ? "1 ceremony" : "\(count) ceremonies")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct CurrentSeasonEmptyRow: View {
+    let year: Int
+    let eventName: String?
+
+    private var message: String {
+        guard let eventName else {
+            return "\(String(year)) ceremonies will show here as soon as they are added."
+        }
+        return "No \(eventName) ceremony in \(String(year)) so far."
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "calendar")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            Text(eventName == nil ? "Nothing announced yet" : "Nothing this season yet")
+                .font(.subheadline.weight(.semibold))
+
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
     }
 }
 

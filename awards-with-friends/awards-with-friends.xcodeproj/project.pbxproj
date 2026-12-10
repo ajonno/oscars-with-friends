@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		EFD7E0022F17E00000666666 /* NotificationPromptPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0012F17E00000666666 /* NotificationPromptPolicy.swift */; };
+		EFAB10022F1AE00000999999 /* CeremonyYearGrouping.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAB10012F1AE00000999999 /* CeremonyYearGrouping.swift */; };
+		EFAB10042F1AE00000999999 /* CeremonyYearGroupingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAB10032F1AE00000999999 /* CeremonyYearGroupingTests.swift */; };
 		EFD7E0042F17E00000666666 /* NotificationPromptCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0032F17E00000666666 /* NotificationPromptCoordinator.swift */; };
 		EFD7E0062F17E00000666666 /* NotificationPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0052F17E00000666666 /* NotificationPromptView.swift */; };
 		EFD7E0082F17E00000666666 /* NotificationPromptPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD7E0072F17E00000666666 /* NotificationPromptPolicyTests.swift */; };
@@ -83,6 +85,8 @@
 		EFD7E0032F17E00000666666 /* NotificationPromptCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptCoordinator.swift; sourceTree = "<group>"; };
 		EFD7E0052F17E00000666666 /* NotificationPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptView.swift; sourceTree = "<group>"; };
 		EFD7E0072F17E00000666666 /* NotificationPromptPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPromptPolicyTests.swift; sourceTree = "<group>"; };
+		EFAB10012F1AE00000999999 /* CeremonyYearGrouping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CeremonyYearGrouping.swift; sourceTree = "<group>"; };
+		EFAB10032F1AE00000999999 /* CeremonyYearGroupingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CeremonyYearGroupingTests.swift; sourceTree = "<group>"; };
 		EFD7E0092F17E00000666666 /* NotificationRowState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationRowState.swift; sourceTree = "<group>"; };
 		EFD7E00B2F17E00000666666 /* NotificationRowStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationRowStateTests.swift; sourceTree = "<group>"; };
 		EFE8F0012F18E00000777777 /* SignOutCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignOutCoordinator.swift; sourceTree = "<group>"; };
@@ -207,6 +211,7 @@
 				EF368C5C2F07619800612459 /* EventType.swift */,
 				EFEEBCEB2F06704A0072649D /* Category.swift */,
 				EFEEBCEC2F06704A0072649D /* Ceremony.swift */,
+				EFAB10012F1AE00000999999 /* CeremonyYearGrouping.swift */,
 				EFEEBCED2F06704A0072649D /* Competition.swift */,
 				EFEEBCEE2F06704A0072649D /* Participant.swift */,
 				EFEEBCEF2F06704A0072649D /* User.swift */,
@@ -327,6 +332,7 @@
 			isa = PBXGroup;
 			children = (
 				EFC5D0062F16E00000555555 /* AppVersionGateTests.swift */,
+				EFAB10032F1AE00000999999 /* CeremonyYearGroupingTests.swift */,
 				EFD7E0072F17E00000666666 /* NotificationPromptPolicyTests.swift */,
 				EFD7E00B2F17E00000666666 /* NotificationRowStateTests.swift */,
 				EFE8F0032F18E00000777777 /* SignOutCoordinatorTests.swift */,
@@ -485,6 +491,7 @@
 				EF368C5D2F07619800612459 /* EventType.swift in Sources */,
 				EFA1B0012F11A00A0072649D /* TrailerPlayerView.swift in Sources */,
 				EFEEBD242F06704A0072649D /* Ceremony.swift in Sources */,
+				EFAB10022F1AE00000999999 /* CeremonyYearGrouping.swift in Sources */,
 				EFEEBD252F06704A0072649D /* Competition.swift in Sources */,
 				EFEEBD272F06704A0072649D /* CompetitionCard.swift in Sources */,
 				EFEEBD282F06704A0072649D /* LeaderboardView.swift in Sources */,
@@ -505,6 +512,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EFC5D0072F16E00000555555 /* AppVersionGateTests.swift in Sources */,
+				EFAB10042F1AE00000999999 /* CeremonyYearGroupingTests.swift in Sources */,
 				EFD7E0082F17E00000666666 /* NotificationPromptPolicyTests.swift in Sources */,
 				EFD7E00C2F17E00000666666 /* NotificationRowStateTests.swift in Sources */,
 				EFE8F0042F18E00000777777 /* SignOutCoordinatorTests.swift in Sources */,
