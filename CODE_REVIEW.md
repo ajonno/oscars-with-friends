@@ -21,6 +21,15 @@ ContentView, the new SignOutCoordinator and its tests) were re-read and L13, M12
 updated. See "Sign-out progress" and "Device test" below. (L15 was added and then withdrawn: it
 rested on an incomplete log query.)
 
+*Fourth refresh, 10 Dec 2026:* `fix/signup-token`, branched from `fix/signout-progress` (`a0fec77`).
+The race found on Android on 9 Dec, where a new account's first profile write wipes the push token
+the backend has just stored, was checked for iOS, reproduced on dev and fixed. Re-read for it:
+AuthService, the new UserProfileSetup and its tests, everything that uploads the token
+(NotificationService, AppDelegate, `ContentView.MainTabView`) and the backend code it races with
+(`onUserCreated`, `updateFcmToken` and the `users` rule, web repo `develop` at `126e141`). H8 and
+L16 were added and M6, M10, L3 and L6 updated. The rest of the app is unchanged since the evening
+pass. See "Sign-up token race" below.
+
 Status tags: **[Open]** still present, **[Fixed]** resolved (where), **[Partly fixed]**,
 **[New]** found in this refresh.
 
@@ -35,7 +44,8 @@ stream downloads every participant's picks while voting is still open, and `erro
 in five views but rendered in none, so failures surface as spinners or misleading empty states. The
 security posture depends heavily on Firestore rules that, as last seen, let any signed-in user read
 all invite codes and update their own `score`. There are few tests (only the
-version-gate, notification-prompt policy, notification-row and sign-out suites), several dead subsystems (StoreKit paywall, the
+version-gate, notification-prompt policy, notification-row, sign-out, foreground-presentation and
+profile-setup suites), several dead subsystems (StoreKit paywall, the
 iTunes update banner now superseded by the Firestore gate, XcodeGen `project.yml`), and documentation that describes features that do not
 exist. None of this is hard to fix; the list below is ordered so the top items close the real holes.
 
@@ -46,6 +56,10 @@ the only path back to notifications for someone who taps "Not now" (M11, since f
 row), and the refresh found that
 FCM tokens are never removed on sign-out, so a shared device keeps receiving the previous account's
 pushes (M12).
+
+*Refresh, 10 Dec 2026:* a brand-new account could lose its push token, or the name typed at sign-up,
+to a race between the app's first profile write and the backend (H8). It was reproduced on dev and
+is fixed on `fix/signup-token`.
 
 ## Changes reviewed in this refresh
 
@@ -164,6 +178,78 @@ below are from dev's Cloud Functions logs.
   `AppDelegate.foregroundPresentationOptions`, which is `[.banner, .list, .sound, .badge]`
   (`Tests/ForegroundPresentationTests.swift`, 2 tests).
 
+**Sign-up token race (`fix/signup-token`).** Fixes H8, which was first found in the Android app on
+9 Dec 2026.
+- *The old code.* After every sign-in, `AuthService.createUserDocumentIfNeeded` (`a0fec77`,
+  `AuthService.swift:163-195`) read `users/{uid}` and, if it was missing, wrote the whole profile
+  with a non-merge `setData` that included `fcmTokens: []`. The backend can create that document
+  between the read and the write: the `onUserCreated` Auth trigger does, and so does
+  `updateFcmToken`, which `MainTabView.task` calls about a second after sign-in. The app's write
+  then replaced the document and wiped the token, and the new user got no pushes until a later
+  launch uploaded it again. If the server won before the read instead, the app wrote nothing, and
+  the profile kept the server's email-prefix name rather than the name typed at sign-up or Apple's
+  full name. The rules allow the wipe on purpose (`firestore.rules:50-58`), because the store
+  builds of both apps make that write.
+- *How likely on iOS.* A fresh install has nothing to wipe: the FCM token only exists once the
+  user allows notifications, and the app asks after sign-in. The exposure is a sign-up on an install
+  that already has a token cached, such as a second account after signing out of the first, or a
+  reinstall that kept the keychain. Then `MainTabView` uploads it about a second after the auth
+  change, and the token is wiped only if `updateFcmToken` stores it in the half second between the
+  app's read and its write. Measured on dev with the old code (simulator, 9 Dec, UTC): the app
+  called `updateFcmToken` at 23:50:24.61, its read finished at 23:50:24.88, and its write takes
+  about 0.57 s. Across this refresh's runs the function took 1.8–4.5 s from the app's call to the
+  stored token. So on dev's timings the wipe is uncommon. It needs a slow read and write (a slow
+  network, say) or a quick function, and it was reproduced only with a forced pause. The other
+  half of the race is common: `onUserCreated` wrote the document at 23:50:24.97, 90 ms after the
+  app's read, and in the natural-timing run below the two writes were 0.15 s apart. Whenever
+  `onUserCreated` got there before the read, the old code wrote nothing, and the profile kept the
+  email-prefix name instead of the typed or Apple name.
+- *Reproduced on dev.* A scratch Dev build of `a0fec77` (never committed) paused 25 s between the
+  read and the write and stood in a placeholder token, because the simulator gets no APNs token.
+  For `hLN9MAbZ…`, `onUserCreated` created the document at 23:50:24.97 (tokens 0) and
+  `updateFcmToken` stored the token at 23:50:29.48 (tokens 1). The app's write at 23:50:51.0
+  left tokens 0 with displayName "Race Old Tester".
+- *The fix.* `Services/UserProfileSetup.swift` (new) holds the logic with its Firestore and token
+  steps injected; `AuthService.setUpProfile(for:appleFullName:isNewAccount:)` wires it up.
+  - The profile is merged (`setData(_:merge: true)`) and never contains `fcmTokens`, so it can't
+    remove a token however the document was created.
+  - A new account (`isNewUser` for Apple and Google, always for email sign-up) writes its profile
+    even when the document exists, so the typed name or Apple's full name replaces the server's
+    email-prefix name. A returning account writes only if the document is missing, and writes
+    nothing if the read fails.
+  - After any write or attempted write, the token is uploaded again
+    (`NotificationService.syncTokenWithServer()`), so the last write to the document always adds
+    the token.
+  - Display-name rules are unchanged: Auth name, then Apple's given and family name, then the
+    email prefix, then "User". `photoUrl` is written as an explicit `NSNull` when missing.
+- *Tests:* `Tests/UserProfileSetupTests.swift`, 22 tests: the flows for new and returning accounts,
+  read and write failures, the upload waiting for a slow write, the exact field set (no
+  `fcmTokens`) and the display-name rules. The full suite passed, 77 tests on the iPhone 16e
+  simulator, and the Dev build for a real iPhone succeeded.
+- *Verified on dev with the fix,* in a scratch build of `cd4d491` with the same pause, now before
+  the merge. Two throwaway accounts, both deleted afterwards with the app's Delete Account:
+  - `PXn1FidaE7…`: `onUserCreated` created the document at 23:56:00 (tokens 0), `updateFcmToken`
+    stored the token at 23:56:02.29 (tokens 1), the merge ran at 23:56:24.25–24.78 and the token
+    was uploaded again at 23:56:26.34. Final state: tokens 1, displayName "Race New Tester". The
+    2 s poll missed the state between the merge and the re-upload, so:
+  - `2aDrCQEtU0…`, watched with a live snapshot listener: tokens 1 at 23:58:43.19 (server), then
+    the merge's own commit at 23:59:05.34 showed tokens 1 and displayName "Race Watch Tester",
+    before the re-upload at 23:59:06.78. So the merge alone keeps the token, and the re-upload is a
+    second safeguard.
+  - `2sYg0BQ2gm…`, natural timing (no pause, placeholder token only, 10 Dec, live listener):
+    `onUserCreated` and the app's merge committed within about 0.15 s of each other (00:03:03.8–
+    00:03:03.95), which shows the window is real without any forced delay. The merge's name won,
+    and the two token uploads at 00:03:05.19 and 00:03:06.81 left tokens 1 and displayName
+    "Natural Tester". Deleted afterwards.
+- *Real iPhone:* the fixed Dev build (`cd4d491`) was installed on the iPhone 16 Pro over the
+  existing app, which kept the user's sign-in, and launched remotely at 00:01:36 UTC on 10 Dec. That
+  signed-in launch uploaded the token (00:01:43–:46), and the account held exactly 1 token that no
+  other account listed. The sign-up check on the phone itself, with a real FCM token, still needs a
+  person to tap through it and was not run. The simulator can't get an APNs token, which is why the
+  runs above used a placeholder.
+- Not covered: Apple and Google sign-up were not run (they use the same code through
+  `isNewUser`), and a returning account with a missing document is covered only by the unit tests.
+
 ## Findings
 
 ### Critical
@@ -266,6 +352,21 @@ assigned after an `await`; if the consumer cancels first, `onTermination` runs w
 `:387` appends `voteListeners` while it is still empty. Fix: drop the array (the streams already own
 their registrations), and after each `await` check `Task.isCancelled` before attaching.
 
+**H8. A new account could lose its push token, or its name, when its profile was first written.** **[New; fixed on `fix/signup-token`]**
+*Found on Android on 9 Dec 2026, then checked, reproduced on dev and fixed for iOS. See "Sign-up
+token race" above.*
+`AuthService.createUserDocumentIfNeeded` (`a0fec77`, `AuthService.swift:163-195`) read
+`users/{uid}` and, if it was missing, replaced it with a non-merge `setData` holding
+`fcmTokens: []`. `onUserCreated` or `updateFcmToken` can create the document between that read and
+write, so the write wiped a token the server had just stored, and the user got no pushes until a
+later launch. When the server won before the read, the app skipped its write and the profile kept
+the email-prefix name instead of the typed or Apple name. On dev's timings the name loss is the
+common case and the token wipe the rare one (it needs a slow network or a quick function). Fixed by `UserProfileSetup`: merge
+without `fcmTokens`, always write a new account's profile, and upload the token after the write.
+Backend follow-up, once no installed build of either app sends `fcmTokens: []`: tighten the
+`users` update rule (`firestore.rules:50-58`) so a client can no longer clear the list. Its comment
+("iOS sends []") is out of date with this fix.
+
 ### Medium
 
 **M1. Winner display ignores the new multi-winner model.** **[Open]**
@@ -318,7 +419,7 @@ queries (`whereField("hidden", isEqualTo: false)` needs the field to be present,
 mirror the restriction in rules.
 
 **M6. `AuthService.errorMessage` is never cleared and drives control flow.** **[Open]**
-`AuthService.swift:46,60,64,73,80,92,102,117,128` set the message but nothing resets it. The same
+`AuthService.swift:61,79,83,92,99,115,125,140` set the message but nothing resets it. The same
 message is rendered on both `LoginView.swift:139` and `SignUpView.swift:106`, so an Apple sign-in
 failure is still shown on the sign-up sheet, and `SignUpView.swift:84` decides whether to dismiss
 based on whether any earlier error is still set. Fix: clear `errorMessage` at the start of each
@@ -348,7 +449,9 @@ Kingfisher versions. Fix: commit `Package.resolved`.
 
 **M10. Test coverage.** **[Partly fixed]**
 Before these branches the project had no test target. `Tests/AppVersionGateTests.swift` covers the
-version gate and `Tests/NotificationPromptPolicyTests.swift` the prompt policy and store. Not
+version gate and `Tests/NotificationPromptPolicyTests.swift` the prompt policy and store. Since
+then: `NotificationRowStateTests`, `SignOutCoordinatorTests`, `ForegroundPresentationTests` and
+`UserProfileSetupTests` (the profile write after sign-in, 22 tests); 77 tests in all. Not
 covered: `NotificationPromptCoordinator` and the new `AppVersionGate.hasResolved` /
 `isPromptingForUpdate` (the coordinator talks to `NotificationService`, a `final` singleton with a
 private `init`, so there is no seam; a small `NotificationAuthorizing` protocol would make it
@@ -419,7 +522,8 @@ shows. Fix: one `InviteMessage.make(for:)` helper and event-neutral copy.
 profile editing, pull-to-refresh, an `awardswithfriends://` URL scheme and notification deep
 links, none of which exist (notification taps now open the competition or ceremony, but there is
 still no URL scheme). Field names differ too
-(`photoURL`/`fcmToken` in docs vs `photoUrl`/`fcmTokens` in `AuthService.swift:168-175`). Fix:
+(`photoURL`/`fcmToken` in docs vs `photoUrl`/`fcmTokens` in `UserProfileSetup.swift:134-144` and
+the backend). Fix:
 trim the docs to what ships or track the gaps as backlog items.
 
 **L4. Logging of user data.** **[Partly fixed]**
@@ -434,13 +538,15 @@ MainActor`: consider moving to Swift 6 language mode so the Firestore callback i
 assumptions in `ConfigService`, `EventTypeCache` and `AppVersionGate` are compiler-checked.
 
 **L6. Minor correctness nits.** **[Open]**
-`AuthService.swift:71` uses `connectedScenes.first` for the Google Sign-In presenter, which can
-pick the wrong scene with multiple iPad windows; `AuthService.swift:171` stores `Optional` as
-`Any` (bridges to `NSNull`, but reads oddly); `CategoryViewSheet` (`CeremonyDetailView.swift:
+`AuthService.swift:90` uses `connectedScenes.first` for the Google Sign-In presenter, which can
+pick the wrong scene with multiple iPad windows (it and `:91` also draw "no 'async' operations
+occur within 'await'" warnings); `CategoryViewSheet` (`CeremonyDetailView.swift:
 574-582`) starts an unstructured timeout task that may call `dismiss()` after the sheet is gone;
-`AuthService.swift:189` `fatalError` on `SecRandomCopyBytes` failure is the Apple sample pattern
+`AuthService.swift:202` `fatalError` on `SecRandomCopyBytes` failure is the Apple sample pattern
 but could return a failure instead; `CeremonyRow` (`CeremoniesListView.swift:176-190`) opens a
 categories listener per row when `categoryCount` is missing.
+*10 Dec 2026: the nit about storing an `Optional` as `Any` in the profile write is gone;
+`UserProfileSetup.profileFields` writes `NSNull()` explicitly.*
 
 **L7. Image loading.** **[Open]**
 `KFImage` thumbnails (`CeremonyDetailView.swift:610,684`) load TMDB `w500` images into 50x70
@@ -516,6 +622,18 @@ calls gave different time ranges, and none of them reached 06:34. Dev's logs, as
 coordinating session, show the launch uploaded the token; see "Device test" above. There is no
 upload defect. The only real issue is the repeated calls in L14.
 
+**L16. Delete Account can outlast the app's wait (backend).** **[New]**
+`deleteAccount` (`functions/src/users.ts:230-`, web repo) reads every document in `competitions`
+and checks each one in turn with sequential `await`s, so its run time grows with the whole
+collection, not with the user's own data. On dev, four brand-new accounts with no competitions took
+48.1 s, 19.3 s, 44.5 s and 18.5 s (9 Dec, 23:48–23:59 UTC). The app calls it with the default
+callable timeout (`CloudFunctionsService.swift:183-`, 70 s in the Firebase SDK) and shows
+"Deleting Account…" the whole time. Once the collection grows, the app will report a failure while
+the deletion carries on and completes on the server. Fix on the backend: query only the
+competitions the user owns or takes part in (`participants` collection group, or a per-user
+index), and delete in batches; on the app side, a longer timeout or treating a timeout as
+"deletion in progress" would soften it.
+
 ## Recommended next steps
 
 1. Deploy the rules fixes already on the web repo's `develop` (C1, H1) to prod before the next app
@@ -538,5 +656,9 @@ upload defect. The only real issue is the repeated calls in L14.
    (L3); filter hidden ceremonies everywhere (L11).
 8. Commit `Package.resolved` (M9) and grow the test target around the pure logic and the prompt
    coordinator (M10).
-9. ~~Consider a `UIWindow`-based presenter for the forced-update screen so it also covers open
+9. Merge `fix/signup-token` (H8) with the sign-out work and release it with the next build. The
+   Android app needs the same change (being handled separately). After both store builds have
+   shipped, tighten the `users` rule so a client cannot clear `fcmTokens`. Speed up the backend
+   `deleteAccount` (L16).
+10. ~~Consider a `UIWindow`-based presenter for the forced-update screen so it also covers open
    sheets (M3).~~ Done on this branch (`ForcedUpdateWindow`).
