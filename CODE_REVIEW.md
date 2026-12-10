@@ -36,7 +36,9 @@ pass. See "Sign-up token race" below.
 entitlements, split into sign-in and push, screens, and data layer plus build config. The backend was
 read at web `develop` `54ccd9b`, **which is now what prod runs** (rules, indexes, 56 functions and
 the admin site were deployed on 10 Dec 2026), so the "not deployed to prod" notes below are updated.
-Every earlier finding was re-checked and its line numbers updated. M14–M16 and L16–L28 are new. No
+Every earlier finding was re-checked and its line numbers updated. *Same-day update:* at the user's
+request the M6 fix went into the release, so the store build is 1.5.0 (20); build 19 was uploaded
+first and then replaced. M14–M16 and L16–L28 are new. No
 finding blocks the release: nothing crashes on a common path, sign-in, sign-up and Delete Account
 work (checked on a real iPhone, see "Release 1.5.0 pre-release pass"), and the Release build points
 at prod Firebase. See "Release 1.5.0 pre-release pass" and "Ceremonies grouped by year" below.
@@ -165,7 +167,7 @@ logs were read after each step (times UTC). The orange DEV FIREBASE banner was o
   07:58:21 sign-in, token uploaded at 07:58:26 and :27, exactly 1 token, listed on no other account.
   A new-account Google sign-up was not run; it uses the same `setUpProfile` path as Apple via
   `isNewUser`.
-- **Seen on the device, both pre-existing (M6):** an old "The supplied auth credential is malformed
+- **Seen on the device, both pre-existing (M6, fixed afterwards in build 20):** an old "The supplied auth credential is malformed
   or has expired" stayed on the login screen across later sign-ins and sign-outs, and closing the
   Apple sheet without signing in showed "The operation couldn't be completed.
   (com.apple.AuthenticationServices.AuthorizationError error 1001.)".
@@ -569,7 +571,22 @@ blocked participants (`FirestoreService.swift:232,344`) and inactive competition
 queries (`whereField("hidden", isEqualTo: false)` needs the field to be present, so backfill it) and
 mirror the restriction in rules.
 
-**M6. `AuthService.errorMessage` is never cleared and drives control flow.** **[Open; seen on a real iPhone]**
+**M6. `AuthService.errorMessage` is never cleared and drives control flow.** **[Fixed in 1.5.0 build 20]**
+*Fixed 10 Dec 2026 on `feature/release-1.5.0` before the store upload, at the user's request.*
+- *How:* a new `AuthAttempt.run` (`Services/AuthAttempt.swift`) runs each sign-in and sign-up. It
+  clears `errorMessage` first, then shows only that attempt's failure. When the user closes the Apple
+  or Google sheet (`ASAuthorizationError.canceled`, `GIDSignInError.canceled`) it shows nothing.
+- *Apple* clears when the button is tapped (`handleSignInWithAppleRequest`), and its completion goes
+  through `AuthAttempt.run`. So do Google, email sign-in and email sign-up.
+- *Sign-out and Delete Account* clear the message, so the login screen opens clean.
+- *Sign-up sheet:* `signUp` now returns whether the account was created, and `SignUpView` dismisses
+  on that rather than on whether some earlier error is still set. The login screen also clears the
+  message when it opens the sign-up sheet and when the sheet closes, so the two screens no longer
+  show each other's errors.
+- *Tests:* 11 in `Tests/AuthAttemptTests.swift`; the suite is 109 tests in 8 files, all passing.
+- *Not checked on a device after the fix.*
+
+*History:*
 *10 Dec 2026, Dev build 1.5.0 (19) on an iPhone 16 Pro: an old "The supplied auth credential is
 malformed or has expired" stayed on the login screen through later sign-ins and sign-outs. Also,
 closing the Apple sheet without signing in sets `errorMessage` to the raw cancel error, "The
@@ -985,8 +1002,8 @@ client is the simpler route).
    `PushRoute` and the routing.
 3. Fix the year grouping before a July–December ceremony is added (M15, likely the 2027 Emmys), with
    an east-of-UTC test; relabel "This season" (L17) and format dates in GMT (L18).
-4. Clear `errorMessage` at the start of each sign-in and ignore user cancels (M6, now seen on a real
-   iPhone).
+4. Done in 1.5.0 build 20: `errorMessage` is cleared for every sign-in, sign-up and sign-out, and
+   user cancels show nothing (M6).
 5. Stop loading all participants' votes on the leaderboard while voting is open (H2): an app change
    first (picks for locked categories only, via a callable), then tighten `ceremonyVotes` reads.
 6. Fix listener lifecycles (H3, H5, H7, L10): structured tasks in `CeremonyDetailView`, keyed listener
