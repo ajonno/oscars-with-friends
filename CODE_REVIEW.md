@@ -27,7 +27,7 @@ the backend has just stored, was checked for iOS, reproduced on dev and fixed. R
 AuthService, the new UserProfileSetup and its tests, everything that uploads the token
 (NotificationService, AppDelegate, `ContentView.MainTabView`) and the backend code it races with
 (`onUserCreated`, `updateFcmToken` and the `users` rule, web repo `develop` at `126e141`). H8 and
-L16 were added and M6, M10, L3 and L6 updated. The rest of the app is unchanged since the evening
+M13 were added and M6, M10, L3 and L6 updated. The rest of the app is unchanged since the evening
 pass. See "Sign-up token race" below.
 
 Status tags: **[Open]** still present, **[Fixed]** resolved (where), **[Partly fixed]**,
@@ -194,16 +194,18 @@ below are from dev's Cloud Functions logs.
   user allows notifications, and the app asks after sign-in. The exposure is a sign-up on an install
   that already has a token cached, such as a second account after signing out of the first, or a
   reinstall that kept the keychain. Then `MainTabView` uploads it about a second after the auth
-  change, and the token is wiped only if `updateFcmToken` stores it in the half second between the
-  app's read and its write. Measured on dev with the old code (simulator, 9 Dec, UTC): the app
-  called `updateFcmToken` at 23:50:24.61, its read finished at 23:50:24.88, and its write takes
-  about 0.57 s. Across this refresh's runs the function took 1.8–4.5 s from the app's call to the
-  stored token. So on dev's timings the wipe is uncommon. It needs a slow read and write (a slow
-  network, say) or a quick function, and it was reproduced only with a forced pause. The other
-  half of the race is common: `onUserCreated` wrote the document at 23:50:24.97, 90 ms after the
-  app's read, and in the natural-timing run below the two writes were 0.15 s apart. Whenever
-  `onUserCreated` got there before the read, the old code wrote nothing, and the profile kept the
-  email-prefix name instead of the typed or Apple name.
+  change, and the token is wiped only if `updateFcmToken` stores it between the app's read and its
+  write. Measured on dev with the old code (simulator, 9 Dec, UTC): the app called
+  `updateFcmToken` at 23:50:24.61, its read finished at 23:50:24.88, and its write takes about
+  0.57 s, so the write commits about 0.85 s after the call. In this refresh's runs the token was
+  stored 1.3–4.9 s after the app's call (1.8–4.9 s for the first upload after a sign-up). So on
+  dev's timings the wipe is uncommon: it needs a slow read and write (a slow network, say) or a
+  quicker function, and it was reproduced only with a forced pause. The name loss is a closer
+  call. In the old-code run the app's read beat `onUserCreated`'s write by 90 ms (23:50:24.97), so
+  the name survived; in the natural-timing run below, `onUserCreated`'s write landed 0.02 s before
+  the app's merge. With timings that close either can come first, and when the server's write came
+  before the read, the old code wrote nothing and the profile kept the email-prefix name instead
+  of the typed or Apple name. How often that happened was not measured.
 - *Reproduced on dev.* A scratch Dev build of `a0fec77` (never committed) paused 25 s between the
   read and the write and stood in a placeholder token, because the simulator gets no APNs token.
   For `hLN9MAbZ…`, `onUserCreated` created the document at 23:50:24.97 (tokens 0) and
@@ -236,11 +238,11 @@ below are from dev's Cloud Functions logs.
     the merge's own commit at 23:59:05.34 showed tokens 1 and displayName "Race Watch Tester",
     before the re-upload at 23:59:06.78. So the merge alone keeps the token, and the re-upload is a
     second safeguard.
-  - `2sYg0BQ2gm…`, natural timing (no pause, placeholder token only, 10 Dec, live listener):
-    `onUserCreated` and the app's merge committed within about 0.15 s of each other (00:03:03.8–
-    00:03:03.95), which shows the window is real without any forced delay. The merge's name won,
-    and the two token uploads at 00:03:05.19 and 00:03:06.81 left tokens 1 and displayName
-    "Natural Tester". Deleted afterwards.
+  - `2sYg0BQ2gm…`, natural timing (no pause, placeholder token only, 10 Dec, live listener): the
+    listener saw `onUserCreated`'s write (email-prefix name, tokens 0) at read time 00:03:03.929
+    and the app's merge 0.02 s later, so the server got there first without any forced delay. The
+    merge's name replaced the email prefix, and the two token uploads (stored at 00:03:05.19 and
+    00:03:06.81) left tokens 1 and displayName "Natural Tester". Deleted afterwards.
 - *Real iPhone:* the fixed Dev build (`cd4d491`) was installed on the iPhone 16 Pro over the
   existing app, which kept the user's sign-in, and launched remotely at 00:01:36 UTC on 10 Dec. That
   signed-in launch uploaded the token (00:01:43–:46), and the account held exactly 1 token that no
@@ -360,8 +362,10 @@ token race" above.*
 `fcmTokens: []`. `onUserCreated` or `updateFcmToken` can create the document between that read and
 write, so the write wiped a token the server had just stored, and the user got no pushes until a
 later launch. When the server won before the read, the app skipped its write and the profile kept
-the email-prefix name instead of the typed or Apple name. On dev's timings the name loss is the
-common case and the token wipe the rare one (it needs a slow network or a quick function). Fixed by `UserProfileSetup`: merge
+the email-prefix name instead of the typed or Apple name. On dev's timings the token wipe is
+uncommon: the token has to be stored within about 0.85 s of the upload call, and the runs here took
+1.3–4.9 s. The name loss needs only `onUserCreated` to beat the app's read, and the two came within
+0.1 s of each other, in either order, in the runs measured. Fixed by `UserProfileSetup`: merge
 without `fcmTokens`, always write a new account's profile, and upload the token after the write.
 Backend follow-up, once no installed build of either app sends `fcmTokens: []`: tighten the
 `users` update rule (`firestore.rules:50-58`) so a client can no longer clear the list. Its comment
@@ -496,6 +500,21 @@ After user A signs out and user B signs in on the same device, the device token 
 call a `removeFcmToken` callable (`arrayRemove`) before `Auth.signOut()`, or delete the token so FCM
 issues a new one; prune tokens that return `registration-token-not-registered` when sending.
 
+**M13. Delete Account can run out of time on the server (backend).** **[New]**
+`deleteAccount` (`functions/src/users.ts:230-`, web repo) sets no `timeoutSeconds`, so it gets the
+60 s default for 2nd-gen functions; there is no `setGlobalOptions`. After deleting the competitions
+the user owns, it reads every document in `competitions` and checks each one in turn with
+sequential `await`s, so its run time grows with the whole collection, not with the user's own data.
+The profile and the Auth account are deleted last. On dev, four brand-new accounts with no
+competitions took 48.1 s, 19.3 s, 44.5 s and 18.5 s (9 Dec, 23:48–23:59 UTC), and the Android
+session measured up to 51 s, so even an empty account is already close to the limit. Past 60 s the
+function is stopped part-way: the owned competitions and some memberships are gone, but the
+profile and the sign-in remain, and the app (which waits 70 s, the callable default,
+`CloudFunctionsService.swift:183-`) shows an error after "Deleting Account…". Trying again
+continues from where it stopped. Fix on the backend: query only the competitions the user owns or
+takes part in (`participants` collection group, or a per-user index), delete in batches, and set an
+explicit `timeoutSeconds`.
+
 ### Low
 
 **L1. Dead and duplicated code.** **[Open]**
@@ -622,18 +641,6 @@ calls gave different time ranges, and none of them reached 06:34. Dev's logs, as
 coordinating session, show the launch uploaded the token; see "Device test" above. There is no
 upload defect. The only real issue is the repeated calls in L14.
 
-**L16. Delete Account can outlast the app's wait (backend).** **[New]**
-`deleteAccount` (`functions/src/users.ts:230-`, web repo) reads every document in `competitions`
-and checks each one in turn with sequential `await`s, so its run time grows with the whole
-collection, not with the user's own data. On dev, four brand-new accounts with no competitions took
-48.1 s, 19.3 s, 44.5 s and 18.5 s (9 Dec, 23:48–23:59 UTC). The app calls it with the default
-callable timeout (`CloudFunctionsService.swift:183-`, 70 s in the Firebase SDK) and shows
-"Deleting Account…" the whole time. Once the collection grows, the app will report a failure while
-the deletion carries on and completes on the server. Fix on the backend: query only the
-competitions the user owns or takes part in (`participants` collection group, or a per-user
-index), and delete in batches; on the app side, a longer timeout or treating a timeout as
-"deletion in progress" would soften it.
-
 ## Recommended next steps
 
 1. Deploy the rules fixes already on the web repo's `develop` (C1, H1) to prod before the next app
@@ -659,6 +666,6 @@ index), and delete in batches; on the app side, a longer timeout or treating a t
 9. Merge `fix/signup-token` (H8) with the sign-out work and release it with the next build. The
    Android app needs the same change (being handled separately). After both store builds have
    shipped, tighten the `users` rule so a client cannot clear `fcmTokens`. Speed up the backend
-   `deleteAccount` (L16).
+   `deleteAccount` (M13) before more competitions accumulate.
 10. ~~Consider a `UIWindow`-based presenter for the forced-update screen so it also covers open
    sheets (M3).~~ Done on this branch (`ForcedUpdateWindow`).
