@@ -9,7 +9,11 @@ enum NomineePlayButtonPlacement {
     case center
 }
 
-/// Sizes for the nominee poster grid. Android copies these values.
+/// Sizes for the nominee poster grid.
+/// Android (`feature/nominee-poster-grid`, 506da11) copies the pick border and badge sizes
+/// (4 dp, 28 dp, 6 dp inset) and `NomineePosterColors`; its column width, spacing and corner
+/// radius follow Material defaults (140 dp columns, 12 / 16 dp spacing, 10 dp corners).
+/// The tap rule and the backend limit behind it are on `NomineePick` in NomineePosterCellState.swift.
 enum NomineePosterMetrics {
     static let posterAspectRatio: CGFloat = 5.0 / 7.0   // width / height
     static let cornerRadius: CGFloat = 8
