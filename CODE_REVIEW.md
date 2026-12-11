@@ -43,6 +43,13 @@ finding blocks the release: nothing crashes on a common path, sign-in, sign-up a
 work (checked on a real iPhone, see "Release 1.5.0 pre-release pass"), and the Release build points
 at prod Firebase. See "Release 1.5.0 pre-release pass" and "Ceremonies grouped by year" below.
 
+*Sixth refresh, 11 Dec 2026 (nominee poster grid):* `feature/nominee-poster-grid` at `cb6f194`
+(`66d92d2` plus `develop` `a3686fe` merged in). The grid's files, the category sheet, `Category`,
+the vote stream and callable, and the backend's vote code and rules at web `develop` `7213804` were
+re-read; every finding that cites the sheet was re-checked and its line numbers updated; the Android
+grid branch (`ajonno/awards-with-friends-android` `feature/nominee-poster-grid`, `506da11`) was read
+for parity. M1, M8, M10, L1, L2, L6 and L7 updated; L29–L32 are new. See "Nominee poster grid" below.
+
 Status tags: **[Open]** still present, **[Fixed]** resolved (where), **[Partly fixed]**,
 **[New]** found in this refresh.
 
@@ -85,7 +92,73 @@ award show (M14), and in the year grouping, which will close a July–December c
 for users east of the US (M15). Neither can lose data or crash. A rules gap that lets a competition's
 owner rewrite its document directly (M16) is backend only.
 
+*Refresh, 11 Dec 2026 (nominee poster grid):* the grid is sound. Pick, winner and accessibility
+state are pure, tested values; the tap rule keeps the app inside the backend's limit that a
+submitted pick can be replaced but not deleted; each tile is a real button for VoiceOver. Its gaps
+are small: the grid is built whole inside the sheet's `List` (L29), a locked category shows no pick
+where Android shows the submitted one (L30), taps are not ignored while a vote is in flight (L31),
+and posters are not downsampled to the tile (L7).
+
 ## Changes reviewed in this refresh
+
+**Nominee poster grid (`feature/nominee-poster-grid`, 11 Dec 2026, at `cb6f194`).** The branch
+(`75e0489..66d92d2`, then `develop` `a3686fe` merged in as `cb6f194`) replaces the category sheet's
+nominee rows with a poster grid.
+- *What it does:* `NomineePosterGrid` (`Views/Categories/NomineePosterGrid.swift`) is an adaptive
+  `LazyVGrid` (135–240 pt columns, 12 pt apart, 20 pt between rows: two columns on an iPhone) of 5:7
+  posters with the title and subtitle under each, loaded with Kingfisher. A pick has a 4 pt green
+  border and a 28 pt green tick badge (`#1F9D45` in light mode, 3.2:1 on the grouped background;
+  system green `#30D158` in dark mode, 10:1 on black; `NomineePosterColors.selected`,
+  `NomineePosterGrid.swift:38-45`). A winner has a 2 pt gold border (`#D4A017`) and a trophy badge
+  and takes precedence over the pick. A trailer gets a play button in the poster's corner, or a
+  larger one in the centre for a ceremony's top film award (`BestPictureCategory` matches "Best
+  Picture", "Best Motion Picture – Drama", "Best Motion Picture – Musical or Comedy" and "Best Film",
+  whatever the dash or case); once voting is closed, tapping a card that has a trailer plays it. TMDB
+  image sizes below `w500` are raised to `w500` (`NomineeImageURL`). The "join a competition" block
+  became a one-line strip (`JoinCompetitionStrip`). `NomineeVoteRow` and the dead `NomineeViewRow`
+  are deleted. The sizes and colours are in `NomineePosterMetrics` and `NomineePosterColors`, which
+  Android copies.
+- *Tap rule* (`NomineePick.selection`, `NomineePosterCellState.swift:162-172`, applied at
+  `CeremonyDetailView.swift:388-397`): tapping another nominee picks it; tapping the picked nominee
+  again removes an unsubmitted pick, or goes back to the submitted pick when there is one; tapping
+  the submitted pick itself does nothing. The last rule is forced by the backend: `castCeremonyVote`
+  only sets `ceremonyVotes/{uid}_{categoryId}` (`syncCanonicalVote`, `functions/src/ceremonyVotes.ts`
+  at web `develop` `7213804`), no function deletes a vote, and `ceremonyVotes` and the legacy `votes`
+  are `allow write: if false` (`firestore.rules:137-142, 162-165`). Removing a submitted pick needs a
+  new callable; see "Vote removal" below. Android has the same colours, sizes and tap rules (its
+  column width and spacing follow Material defaults); it differs on the two points noted as L30 and
+  L31.
+- *Accessibility:* a tile that can be picked is one `Button`, labelled from the title, subtitle and
+  winner state, with the `isSelected` trait and the hint "Removes your pick" when a tap would remove
+  the pick (`NomineePosterGrid.swift:76-83`, `NomineePosterCellState.swift:95-158`); the badges are
+  hidden from VoiceOver; the trailer button is its own labelled button and is hidden when the card
+  itself plays the trailer (`:62-70, 218-247`). Titles wrap to 4 lines at accessibility sizes and 2
+  below (L32). The pick border is drawn inside the poster, over the artwork, so its contrast against
+  the image varies; the badge and the 4 pt width carry the state where the border does not.
+- *Checks:* every file the branch touches was re-read at `cb6f194`, plus the sheet, `Category`,
+  `FirestoreService.myCategoryVoteStream`, `CloudFunctionsService.castCeremonyVote`, and the
+  backend's `voting.ts`, `ceremonyVotes.ts` and rules at web `develop` `7213804`. The Dev scheme
+  builds, and all 173 unit tests pass on an iPhone 17 Pro simulator; the build's 9 warnings are the
+  pre-existing ones in `FirestoreService` and `NotificationService`, none in the new files. The merge
+  of `develop` conflicted only in `project.pbxproj` (both sides add test files; both kept).
+  Screenshots of the grid in light and dark mode are in `docs/screenshots/nominee-poster-grid/`.
+- *Results:* M8 partly fixed (the nominee rows); L1 and L2 partly fixed (the dead rows and the
+  "voting on the Oscars" text are gone); L7 re-scoped to the grid; M10 updated. New: L29–L32, all low.
+
+**Vote removal (not built; decision pending).** A user cannot remove a pick they have submitted,
+only replace it, because no Cloud Function deletes a vote and the rules forbid client writes. Scope
+if it is wanted, as a separate backend task: a callable `removeCeremonyVote` in
+`functions/src/voting.ts` (region `asia-south1`) taking `ceremonyYear` and `categoryId`; it checks
+sign-in, that the category exists and belongs to the year, that no winner is announced and voting
+is not locked (the same checks as `castCeremonyVote`), and that the user is in an open competition
+for the ceremony; it deletes `ceremonyVotes/{uid}_{categoryId}` and any legacy
+`competitions/{id}/votes/{uid}_{categoryId}` in the user's competitions for that ceremony in one
+batch, and leaves `lastVotedAt` alone. No rules change. Scoring is unaffected by an absent vote, to
+be confirmed against `announceWinner` and `recalculateScores` when built. Client side: a
+`CloudFunctionsService.removeCeremonyVote`, a tap on the submitted pick clearing the selection in
+`NomineePick.selection`, `hasChanges` counting a cleared selection over a saved vote, and Submit
+reading "Remove Prediction" in that state; Android the same in `NomineePick.kt`. About 60–80 lines
+of backend plus tests and a dev-then-prod deploy, about 40 lines per app plus tests.
 
 **Release 1.5.0 pre-release pass (`feature/release-1.5.0`, 10 Dec 2026).**
 - *Scope:* every Swift file at `ea117df`, the 98 unit tests in 7 files, the project, schemes, plists,
@@ -515,6 +588,9 @@ Backend follow-up, once no installed build of either app sends `fcmTokens: []`: 
 ### Medium
 
 **M1. Winner display ignores the new multi-winner model.** **[Open]**
+*11 Dec 2026: unchanged by the grid. The sheet's winner card still uses `category.winner`
+(`CeremonyDetailView.swift:330`); the tiles use `isCorrectNominee` (`:387`) and mark every winner in
+a tie.*
 *10 Dec 2026: the backend's `setCategoryWinner` writes `winnerId` (the first winner) and
 `correctNomineeIds` (`admin.ts:131-138`), so in practice a tie shows only the first winner in the row
 and sheet. The nominee badges use `isCorrectNominee` and are right.*
@@ -605,7 +681,15 @@ conformance that will clash at link time if any dependency adds the same one (Yo
 Kingfisher and Firebase are all plausible). Fix: wrap the trailer ID in a small `struct
 TrailerID: Identifiable` or use `.sheet(isPresented:)`.
 
-**M8. Accessibility: tappable rows and dismissals that VoiceOver cannot operate.** **[Open]**
+**M8. Accessibility: tappable rows and dismissals that VoiceOver cannot operate.** **[Partly fixed]**
+*11 Dec 2026: the nominee rows are fixed by the poster grid. Each tile that can be picked is a
+`Button` with the `isSelected` trait, a label built from the title, subtitle and winner state, and
+the hint "Removes your pick" when a tap removes the pick (`NomineePosterGrid.swift:76-83`,
+`NomineePosterCellState.swift:95-158`); a tile that can't be picked is one element labelled the same
+way, or a "Play trailer for …" button when it has a trailer; the corner play button is a labelled
+button of its own and is hidden from VoiceOver when the card itself plays the trailer. The rest of
+the list stands (the old `CeremonyDetailView.swift:669` cite is gone). New gaps in the grid: L30,
+L32.*
 *10 Dec 2026: card tap now at `HomeView.swift:283-288`. Add `TrailerPlayerView.swift:100-105`: the
 close "X" has no label. The new year rows (`CeremonyYearRow`, `CurrentSeasonEmptyRow`) are fine.*
 `HomeView.swift:265-270` makes the whole card tappable with `onTapGesture` (no button trait, two
@@ -628,6 +712,12 @@ worktree. Package references are at `project.pbxproj:1043-1074`.*
 Kingfisher versions. Fix: commit `Package.resolved`.
 
 **M10. Test coverage.** **[Partly fixed]**
+*11 Dec 2026: 173 tests in 11 files on this branch: `AuthAttemptTests` (11, from 1.5.0 build 20)
+and the grid's `NomineePosterCellStateTests` (46), `NomineeImageURLTests` (11) and
+`BestPictureCategoryTests` (7). The pick rules, the tile's display and accessibility state, the TMDB
+size upgrade and the Best Picture match are covered. Not covered: the grid view itself, the sheet's
+selection and vote listener (`CeremonyDetailView.swift:480-500`) and image loading; there is no
+snapshot or UI test target.*
 *10 Dec 2026: 98 tests in 7 files, adding `CeremonyYearGroupingTests` (21). Still not covered:
 `NotificationPromptCoordinator`, `PushRoute` and the tap routing (M14, L16), `AppVersionGate`'s
 `hasResolved` and `isPromptingForUpdate`, a device ahead of UTC in the year grouping (M15), plus the
@@ -757,6 +847,9 @@ earlier status. Doesn't block the app release.
 ### Low
 
 **L1. Dead and duplicated code.** **[Open]**
+*11 Dec 2026: `NomineeViewRow` and `NomineeVoteRow` are deleted by the poster grid.
+`CloudFunctionsService.castVote`, `AppUser`, `AppUpdateService`, the paywall and `project.yml` still
+stand.*
 *10 Dec 2026: `NotificationService.getCurrentToken` is now used and comes off the list. Add:
 `NomineeViewRow` (`CeremonyDetailView.swift:677-723`), `CloudFunctionsService.castVote` (`:110`) and
 `AppUser` (`User.swift:4`) are unused. `AppUpdateService` is started from `HomeView.swift:184` and
@@ -772,6 +865,9 @@ XcodeGen manifest with a different bundle ID and Firebase 11). Fix: delete, or k
 mechanism.
 
 **L2. Share and copy text inconsistencies.** **[Partly fixed]**
+*11 Dec 2026: the sheet's "voting on the Oscars" text is gone; the strip says "Join a competition
+to vote" (`JoinCompetitionStrip.swift:16`). The ceremony screen's banner
+(`CeremonyDetailView.swift:103`) and the three invite messages stand.*
 *10 Dec 2026: current lines `HomeView.swift:317`, `CompetitionDetailView.swift:91`,
 `CreateCompetitionView.swift:118`, `CeremonyDetailView.swift:382`.*
 *The login screen now says "Awards With Friends" (`ac7bfa5`); the rest stands.*
@@ -812,14 +908,25 @@ email prefix.*
 `AuthService.swift:90` uses `connectedScenes.first` for the Google Sign-In presenter, which can
 pick the wrong scene with multiple iPad windows (it and `:91` also draw "no 'async' operations
 occur within 'await'" warnings); `CategoryViewSheet` (`CeremonyDetailView.swift:
-574-582`) starts an unstructured timeout task that may call `dismiss()` after the sheet is gone;
+542-550` at `cb6f194`) starts an unstructured timeout task that may call `dismiss()` after the sheet is gone;
 `AuthService.swift:202` `fatalError` on `SecRandomCopyBytes` failure is the Apple sample pattern
 but could return a failure instead; `CeremonyRow` (`CeremoniesListView.swift:176-190`) opens a
 categories listener per row when `categoryCount` is missing.
 *10 Dec 2026: the nit about storing an `Optional` as `Any` in the profile write is gone;
 `UserProfileSetup.profileFields` writes `NSNull()` explicitly.*
 
-**L7. Image loading.** **[Open]**
+**L7. Image loading.** **[Partly fixed; re-scoped to the poster grid]**
+*11 Dec 2026: the 50×70 thumbnails are gone with the rows. The grid loads each poster with `KFImage`
+(`NomineePosterGrid.swift:158-162`) after `NomineeImageURL.displayURL` has raised TMDB sizes below
+`w500` to `w500` (`NomineeImageURL.swift:9-36`), and the sheet's winner card uses the same URL
+(`CeremonyDetailView.swift:349`), so the two share one cache entry. A `w500` poster (500×750) is
+about right for a tile: 135–200 pt wide on an iPhone at 3x, at most 240 pt on an iPad at 2x. What
+remains: nothing downsamples, so Kingfisher keeps each decoded poster at full size in its memory
+cache (about 1.5 MB each, 10–15 MB for a Best Picture category), and a non-TMDB URL (an uploaded
+image of any size) is decoded at whatever size it comes in. Kingfisher's defaults apply, nothing is
+configured: memory cache capped at a quarter of RAM with a 5-minute expiry, disk cache 7 days with no
+size cap. Fine for today's categories; add a `DownsamplingImageProcessor` sized to the tile, with
+`.cacheOriginalImage()`, before posters get bigger or categories longer.*
 `KFImage` thumbnails (`CeremonyDetailView.swift:610`; `:684` is in the unused `NomineeViewRow`) load TMDB `w500` images into 50x70
 frames without downsampling. Fix: `.setProcessor(DownsamplingImageProcessor(size:))` with
 `.cacheOriginalImage()`, or request a smaller TMDB size.
@@ -990,9 +1097,47 @@ user only. 1.2.0 passed review this way. Fix: have the app pass a fresh Apple au
 `deleteAccount` and revoke it server-side (Firebase's `revokeToken(withAuthorizationCode:)` on the
 client is the simpler route).
 
+**L29. The poster grid is not lazy inside the sheet's `List`.** **[New]**
+`NomineePosterGrid` is a `LazyVGrid` (`NomineePosterGrid.swift:271-279`) placed as one row of the
+sheet's `List` (`CeremonyDetailView.swift:382-406`). A `List` row is laid out whole, so every tile
+and its `KFImage` request is created when the sheet opens, on screen or not, and the "Lazy" buys
+nothing. With today's categories (at most 10 nominees) that is ten poster requests at once and no
+visible cost; a category with 20 or more nominees would build them all and fetch every poster on
+open. Fix if categories grow: move the grid out of the `List` into a `ScrollView`, with the status,
+winner and join sections as plain views above it.
+
+**L30. A locked category hides the user's own pick.** **[New; old behaviour, now a parity gap]**
+`NomineePosterCellState.showsSelection` is `isSelected && !isLocked`
+(`NomineePosterCellState.swift:69-71`) and the sheet passes `isLocked: !canVote`
+(`CeremonyDetailView.swift:386`), so between the lock and the winner announcement nothing in the
+grid marks the pick the user submitted, and VoiceOver reads no "Selected". The old rows did the same
+(the checkmark column was hidden when locked). Android's grid (`NomineePick.displayedPickId`) keeps
+showing the submitted pick while locked and hides it only once a winner is announced, so the two
+apps differ for those hours. Fix: show `savedNomineeId` with the green border while locked and no
+winner; keep hiding it once a winner is shown.
+
+**L31. Tiles stay tappable while a vote is being submitted.** **[New]**
+`onSelect` checks `canVote` but not `isVoting` (`CeremonyDetailView.swift:388-397`). Submit is
+disabled meanwhile (`:448`) and `castVote` keeps the nominee it sent in `pendingNomineeId`, so the
+stored vote is right, but a tap during the 1–5 s wait moves the green border to another nominee, or
+removes it, while the spinner runs, and the sheet then dismisses on the confirmed vote. Android
+ignores taps while `isVoting`. Fix: `guard canVote, !isVoting`.
+
+**L32. Pick hint wording and title truncation.** **[New; nits]**
+- The hint "Removes your pick" (`NomineePosterCellState.swift:151-158`) is also read for a new pick
+  made over a submitted one, where the tap goes back to the submitted pick rather than removing it.
+  A second string ("Goes back to your submitted pick") would be exact; Android distinguishes the two.
+- Titles and subtitles are cut at two lines below the accessibility sizes
+  (`NomineePosterGrid.swift:105-121`), so a long film title in a 135 pt column loses its end with no
+  way to read it; the old rows wrapped fully, and Android wraps fully above 1.3x. Fix: lift the limit
+  (rows are top-aligned, so uneven tile heights are fine), or at least from `.xLarge` up.
+
 ## Recommended next steps
 
 *Refreshed for the 1.5.0 release, 10 Dec 2026. Nothing here blocks 1.5.0.*
+*11 Dec 2026: the poster grid adds L29–L32, none blocking. Open decision: whether to build vote
+removal on the backend (see "Vote removal" above); until then a submitted pick can be replaced but
+not removed.*
 
 1. Close C2 in the rules (no client reads of `inviteCodes`; competitions readable by participants
    and admins only) and M16 (no client writes to competitions; `setCompetitionInactive` keeps an
@@ -1021,3 +1166,7 @@ client is the simpler route).
     (L3).
 11. After both 1.5.0 store builds are out and 1.2.0 (the iOS store version before 1.5.0) has faded, tighten the `users` rule so a client
     can't clear `fcmTokens` (H8 follow-up) and fix its stale comment.
+12. Poster grid follow-ups: ignore taps while a vote is in flight (L31), show the submitted pick
+    while a category is locked (L30), downsample posters to the tile (L7), and lift the title line
+    limit and split the removal hint (L32). Take the grid out of the `List` only if categories grow
+    past ten nominees (L29).
