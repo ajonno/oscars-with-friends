@@ -126,6 +126,8 @@ struct LoginView: View {
 
                     // Sign up link
                     Button {
+                        // The sign-up sheet shares `errorMessage`; open it without the login screen's error.
+                        authService.errorMessage = nil
                         showSignUp = true
                     } label: {
                         Text("Don't have an account? ")
@@ -149,7 +151,10 @@ struct LoginView: View {
                 .padding(.bottom, 40)
             }
             .background(Color(.systemGroupedBackground))
-            .sheet(isPresented: $showSignUp) {
+            .sheet(isPresented: $showSignUp, onDismiss: {
+                // Don't carry a failed sign-up's error back to the login screen.
+                authService.errorMessage = nil
+            }) {
                 SignUpView()
             }
         }

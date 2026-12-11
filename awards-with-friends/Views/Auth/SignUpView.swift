@@ -75,13 +75,13 @@ struct SignUpView: View {
                         Button {
                             isLoading = true
                             Task {
-                                await authService.signUp(
+                                let created = await authService.signUp(
                                     email: email,
                                     password: password,
                                     displayName: displayName
                                 )
                                 isLoading = false
-                                if authService.errorMessage == nil {
+                                if created {
                                     dismiss()
                                 }
                             }

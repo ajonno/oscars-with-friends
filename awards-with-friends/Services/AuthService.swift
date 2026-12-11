@@ -45,6 +45,8 @@ final class AuthService {
     // MARK: - Sign in with Apple
 
     func handleSignInWithAppleRequest(_ request: ASAuthorizationAppleIDRequest) {
+        // A new attempt starts here, when the user taps the button: drop any earlier error.
+        errorMessage = nil
         let nonce = randomNonceString()
         currentNonce = nonce
         request.requestedScopes = [.fullName, .email]
@@ -52,52 +54,46 @@ final class AuthService {
     }
 
     func handleSignInWithAppleCompletion(_ result: Result<ASAuthorization, Error>) async {
-        switch result {
-        case .success(let authorization):
-            if let appleIDCredential = authorization.credential as? ASAuthorizationAppleIDCredential {
-                guard let nonce = currentNonce,
-                      let appleIDToken = appleIDCredential.identityToken,
-                      let idTokenString = String(data: appleIDToken, encoding: .utf8) else {
-                    errorMessage = "Unable to fetch identity token"
-                    return
-                }
-
-                let credential = OAuthProvider.appleCredential(
-                    withIDToken: idTokenString,
-                    rawNonce: nonce,
-                    fullName: appleIDCredential.fullName
-                )
-
-                do {
-                    let result = try await Auth.auth().signIn(with: credential)
-                    await setUpProfile(
-                        for: result.user,
-                        appleFullName: appleIDCredential.fullName,
-                        isNewAccount: result.additionalUserInfo?.isNewUser ?? false
-                    )
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
+        // Closing the Apple sheet arrives here as `ASAuthorizationError.canceled` and shows nothing.
+        await AuthAttempt.run(setMessage: { self.errorMessage = $0 }) {
+            let authorization = try result.get()
+            guard let appleIDCredential = authorization.credential as? ASAuthorizationAppleIDCredential else {
+                return
             }
-        case .failure(let error):
-            errorMessage = error.localizedDescription
+            guard let nonce = currentNonce,
+                  let appleIDToken = appleIDCredential.identityToken,
+                  let idTokenString = String(data: appleIDToken, encoding: .utf8) else {
+                throw AuthAttemptFailure("Unable to fetch identity token")
+            }
+
+            let credential = OAuthProvider.appleCredential(
+                withIDToken: idTokenString,
+                rawNonce: nonce,
+                fullName: appleIDCredential.fullName
+            )
+
+            let authResult = try await Auth.auth().signIn(with: credential)
+            await setUpProfile(
+                for: authResult.user,
+                appleFullName: appleIDCredential.fullName,
+                isNewAccount: authResult.additionalUserInfo?.isNewUser ?? false
+            )
         }
     }
 
     // MARK: - Google Sign In
 
     func signInWithGoogle() async {
-        guard let windowScene = await UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let rootViewController = await windowScene.windows.first?.rootViewController else {
-            errorMessage = "Unable to get root view controller"
-            return
-        }
+        // Closing the Google sheet throws `GIDSignInError.canceled` and shows nothing.
+        await AuthAttempt.run(setMessage: { self.errorMessage = $0 }) {
+            guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                  let rootViewController = windowScene.windows.first?.rootViewController else {
+                throw AuthAttemptFailure("Unable to get root view controller")
+            }
 
-        do {
             let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController)
             guard let idToken = result.user.idToken?.tokenString else {
-                errorMessage = "Unable to get ID token"
-                return
+                throw AuthAttemptFailure("Unable to get ID token")
             }
 
             let credential = GoogleAuthProvider.credential(
@@ -111,23 +107,22 @@ final class AuthService {
                 appleFullName: nil,
                 isNewAccount: authResult.additionalUserInfo?.isNewUser ?? false
             )
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 
     // MARK: - Email/Password
 
     func signIn(email: String, password: String) async {
-        do {
-            try await Auth.auth().signIn(withEmail: email, password: password)
-        } catch {
-            errorMessage = error.localizedDescription
+        await AuthAttempt.run(setMessage: { self.errorMessage = $0 }) {
+            _ = try await Auth.auth().signIn(withEmail: email, password: password)
         }
     }
 
-    func signUp(email: String, password: String, displayName: String) async {
-        do {
+    /// Returns true when the account was created. `SignUpView` dismisses on this attempt's result
+    /// only, never on whether an older error happens to be set.
+    @discardableResult
+    func signUp(email: String, password: String, displayName: String) async -> Bool {
+        await AuthAttempt.run(setMessage: { self.errorMessage = $0 }) {
             let result = try await Auth.auth().createUser(withEmail: email, password: password)
 
             // Update display name
@@ -136,8 +131,6 @@ final class AuthService {
             try await changeRequest.commitChanges()
 
             await setUpProfile(for: result.user, appleFullName: nil, isNewAccount: true)
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 
@@ -146,6 +139,8 @@ final class AuthService {
     /// Detaches the push token, then signs out. A second call while one is running does nothing.
     /// Failures land in `signOutCoordinator.errorMessage`.
     func signOut() async {
+        // The login screen should open clean, without an error from before this session.
+        errorMessage = nil
         await signOutCoordinator.signOut()
     }
 
@@ -164,6 +159,7 @@ final class AuthService {
         // Sign out locally (the server-side account is already deleted)
         try? Auth.auth().signOut()
         GIDSignIn.sharedInstance.signOut()
+        errorMessage = nil
     }
 
     // MARK: - Private Helpers
