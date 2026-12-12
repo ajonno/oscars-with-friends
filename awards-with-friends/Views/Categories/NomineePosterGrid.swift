@@ -92,10 +92,13 @@ struct NomineePosterCell: View {
             .buttonStyle(.plain)
             .accessibilityLabel(state.cardAccessibilityLabel)
             .accessibilityValue(state.cardAccessibilityValue ?? "")
+            // A locked category still shows the submitted pick, so VoiceOver says "Selected" too.
+            .accessibilityAddTraits(state.showsSelection ? .isSelected : [])
         case .none:
             card
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(state.cardAccessibilityLabel)
+                .accessibilityAddTraits(state.showsSelection ? .isSelected : [])
         }
     }
 
