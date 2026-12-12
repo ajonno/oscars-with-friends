@@ -288,9 +288,9 @@ final class NomineePosterCellStateTests: XCTestCase {
         XCTAssertTrue(state.tapRemovesPick)
     }
 
-    func testTapKeepsSavedPick() {
+    func testTapRemovesSavedPickAfterConfirming() {
         let state = makeState(makeNominee(), selected: true, locked: false, savedPick: true)
-        XCTAssertFalse(state.tapRemovesPick)
+        XCTAssertTrue(state.tapRemovesPick)
     }
 
     func testTapRemovesPickFalseWhenNotSelected() {
@@ -314,12 +314,20 @@ final class NomineePosterCellStateTests: XCTestCase {
         XCTAssertEqual(state.cardAccessibilityHint, "Removes your pick")
     }
 
+    func testHintForSubmittedPick() {
+        let state = makeState(makeNominee(), selected: true, locked: false, savedPick: true)
+        XCTAssertEqual(state.cardAccessibilityHint, "Asks before removing your submitted pick")
+    }
+
+    func testNoHintForLockedSubmittedPick() {
+        let state = makeState(makeNominee(), selected: true, locked: true, savedPick: true)
+        XCTAssertFalse(state.tapRemovesPick)
+        XCTAssertNil(state.cardAccessibilityHint)
+    }
+
     func testNoHintOtherwise() {
         let notSelected = makeState(makeNominee(), selected: false, locked: false)
         XCTAssertNil(notSelected.cardAccessibilityHint)
-
-        let savedPick = makeState(makeNominee(), selected: true, locked: false, savedPick: true)
-        XCTAssertNil(savedPick.cardAccessibilityHint)
 
         let locked = makeState(makeNominee(), selected: true, locked: true)
         XCTAssertNil(locked.cardAccessibilityHint)
@@ -345,6 +353,23 @@ final class NomineePosterCellStateTests: XCTestCase {
 
     func testSelectionKeepsSavedPickWhenTappedAgain() {
         XCTAssertEqual(NomineePick.selection(afterTapping: "a", current: "a", saved: "a"), "a")
+    }
+
+    func testTappingSubmittedPickLeavesSelectionUnchanged() {
+        XCTAssertEqual(NomineePick.selection(afterTapping: "a", current: "a", saved: "a"), "a")
+    }
+
+    func testTapRemovesSubmittedPickOnlyForTheCurrentSubmittedPick() {
+        XCTAssertTrue(NomineePick.tapRemovesSubmittedPick(tappedId: "a", current: "a", saved: "a"))
+        // Unsubmitted pick: tapping removes it locally instead.
+        XCTAssertFalse(NomineePick.tapRemovesSubmittedPick(tappedId: "a", current: "a", saved: nil))
+        // Another nominee: selects it.
+        XCTAssertFalse(NomineePick.tapRemovesSubmittedPick(tappedId: "b", current: "a", saved: "a"))
+        // A new pick is on top, so tapping the submitted one reselects it.
+        XCTAssertFalse(NomineePick.tapRemovesSubmittedPick(tappedId: "a", current: "b", saved: "a"))
+        // Tapping the new pick reverts to the submitted one.
+        XCTAssertFalse(NomineePick.tapRemovesSubmittedPick(tappedId: "b", current: "b", saved: "a"))
+        XCTAssertFalse(NomineePick.tapRemovesSubmittedPick(tappedId: "a", current: nil, saved: nil))
     }
 
     // MARK: - Locked submitted pick

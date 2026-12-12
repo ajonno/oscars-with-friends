@@ -121,11 +121,10 @@ nominee rows with a poster grid.
 - *Tap rule* (`NomineePick.selection`, `NomineePosterCellState.swift:162-172`, applied at
   `CeremonyDetailView.swift:388-397`): tapping another nominee picks it; tapping the picked nominee
   again removes an unsubmitted pick, or goes back to the submitted pick when there is one; tapping
-  the submitted pick itself does nothing. The last rule is forced by the backend: `castCeremonyVote`
-  only sets `ceremonyVotes/{uid}_{categoryId}` (`syncCanonicalVote`, `functions/src/ceremonyVotes.ts`
-  at web `develop` `7213804`), no function deletes a vote, and `ceremonyVotes` and the legacy `votes`
-  are `allow write: if false` (`firestore.rules:137-142, 162-165`). Removing a submitted pick needs a
-  new callable; see "Vote removal" below. Android has the same colours, sizes and tap rules (its
+  the submitted pick itself did nothing, because no function deleted a vote and `ceremonyVotes` and
+  the legacy `votes` are `allow write: if false` (`firestore.rules:137-142, 162-165`). Since 12 Dec
+  2026 that tap asks to remove the pick through the new `removeCeremonyVote`; see "Vote removal"
+  below. Android has the same colours, sizes and tap rules (its
   column width and spacing follow Material defaults). It differed on the two points noted as L30 and
   L31, both fixed on 12 Dec 2026.
 - *Accessibility:* a tile that can be picked is one `Button`, labelled from the title, subtitle and
@@ -145,20 +144,26 @@ nominee rows with a poster grid.
 - *Results:* M8 partly fixed (the nominee rows); L1 and L2 partly fixed (the dead rows and the
   "voting on the Oscars" text are gone); L7 re-scoped to the grid; M10 updated. New: L29–L32, all low.
 
-**Vote removal (not built; decision pending).** A user cannot remove a pick they have submitted,
-only replace it, because no Cloud Function deletes a vote and the rules forbid client writes. Scope
-if it is wanted, as a separate backend task: a callable `removeCeremonyVote` in
-`functions/src/voting.ts` (region `asia-south1`) taking `ceremonyYear` and `categoryId`; it checks
-sign-in, that the category exists and belongs to the year, that no winner is announced and voting
-is not locked (the same checks as `castCeremonyVote`), and that the user is in an open competition
-for the ceremony; it deletes `ceremonyVotes/{uid}_{categoryId}` and any legacy
-`competitions/{id}/votes/{uid}_{categoryId}` in the user's competitions for that ceremony in one
-batch, and leaves `lastVotedAt` alone. No rules change. Scoring is unaffected by an absent vote, to
-be confirmed against `announceWinner` and `recalculateScores` when built. Client side: a
-`CloudFunctionsService.removeCeremonyVote`, a tap on the submitted pick clearing the selection in
-`NomineePick.selection`, `hasChanges` counting a cleared selection over a saved vote, and Submit
-reading "Remove Prediction" in that state; Android the same in `NomineePick.kt`. About 60–80 lines
-of backend plus tests and a dev-then-prod deploy, about 40 lines per app plus tests.
+**Vote removal (built 12 Dec 2026, branch `feature/remove-ceremony-vote`).** Tapping your
+submitted pick while voting is open now asks "Remove your pick?". On "Remove" the sheet calls the
+new callable `removeCeremonyVote` (web branch `feature/remove-ceremony-vote`, deployed to DEV only),
+waits for `myCategoryVoteStream` to report the vote gone (or 5 seconds), clears the pick and
+closes, as it does after a submit.
+- *Backend:* takes `ceremonyYear` and `categoryId`. It runs the same checks as `castCeremonyVote`:
+  signed in, the category exists and belongs to the year, no announced result, not locked, and at
+  least one open competition. It deletes `ceremonyVotes/{uid}_{categoryId}` and any legacy
+  `competitions/*/votes` copy for that user and category in one batch, so the admin backfill can't
+  restore it. Removing a pick that is already gone returns `removed: false`, not an error.
+  `lastVotedAt` and the rules are unchanged. 30 emulator checks in
+  `rules-tests/remove-ceremony-vote.test.cjs`.
+- *iOS:* `NomineePick.tapRemovesSubmittedPick` decides when the tap asks. `CeremonyDetailView`
+  holds `pendingRemoval`, so a listener update that still carries the old vote can't bring the pick
+  back as an unsaved change. `onVoteRemoved` clears the row in the ceremony list. The VoiceOver hint
+  on the submitted pick is "Asks before removing your submitted pick". 183 tests pass.
+- *Android:* the same flow (`PickTapEffect.REMOVE_SUBMITTED`, `RemoveSubmittedPickDialog`,
+  `CeremonyDetailViewModel.removeCeremonyVote`), with the same dialog wording.
+- *Before release:* deploy `removeCeremonyVote` to PROD before either app update ships. Apps on
+  1.5.0 are unaffected.
 
 **Release 1.5.0 pre-release pass (`feature/release-1.5.0`, 10 Dec 2026).**
 - *Scope:* every Swift file at `ea117df`, the 98 unit tests in 7 files, the project, schemes, plists,

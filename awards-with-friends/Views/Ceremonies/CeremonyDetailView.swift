@@ -82,6 +82,11 @@ struct CeremonyDetailView: View {
                     if let categoryId = category.id {
                         votes[categoryId] = vote
                     }
+                },
+                onVoteRemoved: {
+                    if let categoryId = category.id {
+                        votes[categoryId] = nil
+                    }
                 }
             )
         }
@@ -275,6 +280,7 @@ struct CategoryViewSheet: View {
     let initialVote: Vote?
     let hasActiveCompetition: Bool
     var onVoteConfirmed: ((Vote) -> Void)?  // Callback to notify parent of confirmed vote
+    var onVoteRemoved: (() -> Void)?  // Callback to notify parent the submitted pick was removed
 
     @Environment(\.dismiss) private var dismiss
     @State private var currentVote: Vote?
@@ -285,6 +291,9 @@ struct CategoryViewSheet: View {
     @State private var pendingNomineeId: String?  // The nominee we're waiting to confirm
     @State private var trailerYouTubeId: String?
     @State private var showDiscardAlert = false
+    @State private var showRemoveAlert = false
+    /// True from asking the backend to remove the submitted pick until the listener sees it gone.
+    @State private var pendingRemoval = false
 
     private var usesDesktopTrailerControls: Bool {
 #if targetEnvironment(macCatalyst)
@@ -392,6 +401,14 @@ struct CategoryViewSheet: View {
                             isWinner: { category.isCorrectNominee($0) },
                             onSelect: { nominee in
                                 guard NomineePick.tapsEnabled(canVote: canVote, isVoting: isVoting) else { return }
+                                if NomineePick.tapRemovesSubmittedPick(
+                                    tappedId: nominee.id,
+                                    current: selectedNomineeId,
+                                    saved: currentVote?.nomineeId
+                                ) {
+                                    showRemoveAlert = true
+                                    return
+                                }
                                 withAnimation(.easeInOut(duration: 0.2)) {
                                     selectedNomineeId = NomineePick.selection(
                                         afterTapping: nominee.id,
@@ -480,6 +497,16 @@ struct CategoryViewSheet: View {
         } message: {
             Text("You have unsaved changes. Are you sure you want to leave?")
         }
+        .alert("Remove your pick?", isPresented: $showRemoveAlert) {
+            Button("Remove", role: .destructive) {
+                Task {
+                    await removeVote()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your pick for \(category.name) will be removed from all your competitions for this ceremony. You can pick again until voting closes.")
+        }
         .onAppear {
             // Initialize from passed data
             currentVote = initialVote
@@ -495,6 +522,16 @@ struct CategoryViewSheet: View {
                     event: category.event
                 ) {
                     currentVote = vote
+                    // While a removal is pending, keep the selection until the vote is gone, so an
+                    // update that still carries the old vote can't bring the pick back as a draft.
+                    if pendingRemoval {
+                        if vote == nil {
+                            finishRemoval()
+                            try? await Task.sleep(for: .milliseconds(200))
+                            dismiss()
+                        }
+                        continue
+                    }
                     // If we have no selection yet, use the vote's nominee
                     if selectedNomineeId == nil {
                         selectedNomineeId = vote?.nomineeId
@@ -524,6 +561,45 @@ struct CategoryViewSheet: View {
         .fullScreenCover(item: mobileTrailerBinding) { youtubeId in
             TrailerPlayerView(youTubeId: youtubeId)
         }
+    }
+
+    /// Asks the backend to remove the submitted pick, then waits for the listener to see it gone.
+    private func removeVote() async {
+        guard let categoryId = category.id, currentVote != nil else { return }
+
+        isVoting = true
+        error = nil
+        pendingRemoval = true
+
+        do {
+            try await CloudFunctionsService.shared.removeCeremonyVote(
+                ceremonyYear: ceremonyYear,
+                categoryId: categoryId
+            )
+            // The .task listener dismisses once the vote is gone; dismiss anyway after 5 seconds,
+            // since the cloud function succeeded.
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                if pendingRemoval {
+                    finishRemoval()
+                    dismiss()
+                }
+            }
+        } catch {
+            self.error = error.localizedDescription
+            pendingRemoval = false
+            isVoting = false
+        }
+    }
+
+    /// Clears the pick locally once the removal is confirmed (or timed out) and tells the parent.
+    private func finishRemoval() {
+        pendingRemoval = false
+        currentVote = nil
+        selectedNomineeId = nil
+        isVoting = false
+        showVoteSuccess = true
+        onVoteRemoved?()
     }
 
     private func castVote() async {

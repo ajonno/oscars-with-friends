@@ -164,6 +164,27 @@ final class CloudFunctionsService {
         )
     }
 
+    /// Removes the user's submitted pick for a category, in every competition for the ceremony.
+    /// Returns whether a pick was removed; removing a pick that is already gone is not an error.
+    @discardableResult
+    func removeCeremonyVote(ceremonyYear: String, categoryId: String) async throws -> Bool {
+        let callable = functions.httpsCallable("removeCeremonyVote")
+        let result = try await callable.call([
+            "ceremonyYear": ceremonyYear,
+            "categoryId": categoryId
+        ])
+
+        guard let data = result.data as? [String: Any] else {
+            throw CloudFunctionError.invalidResponse
+        }
+
+        if let success = data["success"] as? Bool, !success {
+            throw CloudFunctionError.operationFailed(data["message"] as? String ?? "Failed to remove pick")
+        }
+
+        return data["removed"] as? Bool ?? false
+    }
+
     // MARK: - FCM Token
 
     func updateFcmToken(_ token: String) async throws {

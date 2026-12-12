@@ -149,14 +149,18 @@ nonisolated struct NomineePosterCellState: Equatable {
         return showsPlayButton && cardTapAction != .playTrailer
     }
 
-    /// True when tapping the card removes the pick: it is picked, voting is open, and the pick hasn't been submitted.
+    /// True when tapping the card removes the pick: it is picked and voting is open. A submitted
+    /// pick is removed only after the user confirms (`NomineePick.tapRemovesSubmittedPick`).
     var tapRemovesPick: Bool {
-        return cardTapAction == .select && showsSelection && !isSavedPick
+        return cardTapAction == .select && showsSelection
     }
 
     /// The VoiceOver hint for the card, or nil when it needs none.
     var cardAccessibilityHint: String? {
-        return tapRemovesPick ? "Removes your pick" : nil
+        guard tapRemovesPick else {
+            return nil
+        }
+        return isSavedPick ? "Asks before removing your submitted pick" : "Removes your pick"
     }
 }
 
@@ -164,13 +168,21 @@ nonisolated struct NomineePosterCellState: Equatable {
 nonisolated enum NomineePick {
     /// The pick after tapping a card.
     /// Tapping another nominee picks it. Tapping the current pick goes back to the submitted pick,
-    /// or to no pick when nothing has been submitted. A submitted pick can't be removed here,
-    /// because the backend has no way to delete a vote.
+    /// or to no pick when nothing has been submitted. Tapping the submitted pick while it is the
+    /// current pick changes nothing here: the sheet asks to remove it instead
+    /// (`tapRemovesSubmittedPick`), and only the backend (`removeCeremonyVote`) can delete it.
     static func selection(afterTapping tappedId: String, current: String?, saved: String?) -> String? {
         if tappedId == current {
             return saved
         }
         return tappedId
+    }
+
+    /// Whether tapping a card should ask to remove the submitted pick: the tapped nominee is the
+    /// submitted pick and is also the current pick (there is no unsubmitted change on top of it).
+    /// Matches Android's `PickTapEffect.REMOVE_SUBMITTED`.
+    static func tapRemovesSubmittedPick(tappedId: String, current: String?, saved: String?) -> Bool {
+        return saved != nil && tappedId == saved && current == saved
     }
 
     /// Whether a tap on a card may change the pick: voting is open and no vote is being saved.
