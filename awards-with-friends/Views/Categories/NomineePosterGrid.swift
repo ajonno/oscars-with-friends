@@ -254,6 +254,7 @@ struct NomineePosterCell: View {
 /// Adaptive grid of nominee poster tiles, one tile per nominee.
 struct NomineePosterGrid: View {
     let nominees: [Nominee]
+    /// The nominee to draw as the user's pick (see `NomineePick.displayed`).
     let selectedNomineeId: String?
     /// The pick already submitted for this category, if any. Tapping it doesn't remove it.
     var savedNomineeId: String? = nil

@@ -102,7 +102,7 @@ final class NomineePosterCellStateTests: XCTestCase {
         XCTAssertTrue(selectedOpen.isSelectable, "selected, not locked: isSelectable")
 
         let selectedLocked = makeState(makeNominee(), selected: true, locked: true)
-        XCTAssertFalse(selectedLocked.showsSelection, "selected, locked: showsSelection")
+        XCTAssertTrue(selectedLocked.showsSelection, "selected, locked: showsSelection")
         XCTAssertFalse(selectedLocked.isSelectable, "selected, locked: isSelectable")
 
         let unselectedOpen = makeState(makeNominee(), selected: false, locked: false)
@@ -138,9 +138,10 @@ final class NomineePosterCellStateTests: XCTestCase {
         XCTAssertEqual(state.border, NomineePosterBorder.selected)
     }
 
-    func testBorderNoneWhenSelectedButLocked() {
+    func testBorderSelectedWhenLocked() {
+        // While locked the sheet passes only the submitted pick, and it keeps its border.
         let state = makeState(makeNominee(), selected: true, winner: false, locked: true)
-        XCTAssertEqual(state.border, NomineePosterBorder.none)
+        XCTAssertEqual(state.border, NomineePosterBorder.selected)
     }
 
     func testBorderNoneByDefault() {
@@ -344,5 +345,56 @@ final class NomineePosterCellStateTests: XCTestCase {
 
     func testSelectionKeepsSavedPickWhenTappedAgain() {
         XCTAssertEqual(NomineePick.selection(afterTapping: "a", current: "a", saved: "a"), "a")
+    }
+
+    // MARK: - Locked submitted pick
+
+    func testLockedSubmittedPickShowsButCannotBeTapped() {
+        let state = makeState(makeNominee(), selected: true, locked: true, savedPick: true)
+        XCTAssertTrue(state.showsSelection)
+        XCTAssertEqual(state.border, NomineePosterBorder.selected)
+        XCTAssertFalse(state.isSelectable)
+        XCTAssertEqual(state.cardTapAction, NomineePosterTapAction.none)
+        XCTAssertFalse(state.tapRemovesPick)
+        XCTAssertNil(state.cardAccessibilityHint)
+    }
+
+    func testLockedSubmittedPickWithTrailerPlaysTrailer() {
+        let state = makeState(makeNominee(trailer: "abc"), selected: true, locked: true, savedPick: true)
+        XCTAssertTrue(state.showsSelection)
+        XCTAssertEqual(state.cardTapAction, NomineePosterTapAction.playTrailer)
+        XCTAssertFalse(state.tapRemovesPick)
+        XCTAssertNil(state.cardAccessibilityHint)
+    }
+
+    // MARK: - Taps while a vote is saving
+
+    func testTapsEnabledOnlyWhenVotingOpenAndNotSaving() {
+        XCTAssertTrue(NomineePick.tapsEnabled(canVote: true, isVoting: false))
+        XCTAssertFalse(NomineePick.tapsEnabled(canVote: true, isVoting: true))
+        XCTAssertFalse(NomineePick.tapsEnabled(canVote: false, isVoting: false))
+        XCTAssertFalse(NomineePick.tapsEnabled(canVote: false, isVoting: true))
+    }
+
+    // MARK: - Displayed pick
+
+    func testDisplayedHidesPickOnceWinnerAnnounced() {
+        XCTAssertNil(NomineePick.displayed(selected: "a", saved: "b", hasWinner: true, canVote: true))
+        XCTAssertNil(NomineePick.displayed(selected: "a", saved: "b", hasWinner: true, canVote: false))
+        XCTAssertNil(NomineePick.displayed(selected: "b", saved: "b", hasWinner: true, canVote: false))
+    }
+
+    func testDisplayedShowsOnlySubmittedPickWhileVotingClosed() {
+        XCTAssertEqual(NomineePick.displayed(selected: "a", saved: "b", hasWinner: false, canVote: false), "b")
+        XCTAssertEqual(NomineePick.displayed(selected: "b", saved: "b", hasWinner: false, canVote: false), "b")
+        XCTAssertNil(NomineePick.displayed(selected: "a", saved: nil, hasWinner: false, canVote: false))
+        XCTAssertNil(NomineePick.displayed(selected: nil, saved: nil, hasWinner: false, canVote: false))
+    }
+
+    func testDisplayedShowsCurrentPickWhileVotingOpen() {
+        XCTAssertEqual(NomineePick.displayed(selected: "a", saved: "b", hasWinner: false, canVote: true), "a")
+        XCTAssertEqual(NomineePick.displayed(selected: "a", saved: nil, hasWinner: false, canVote: true), "a")
+        XCTAssertEqual(NomineePick.displayed(selected: "b", saved: "b", hasWinner: false, canVote: true), "b")
+        XCTAssertNil(NomineePick.displayed(selected: nil, saved: nil, hasWinner: false, canVote: true))
     }
 }

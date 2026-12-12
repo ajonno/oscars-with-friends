@@ -97,7 +97,7 @@ state are pure, tested values; the tap rule keeps the app inside the backend's l
 submitted pick can be replaced but not deleted; each tile is a real button for VoiceOver. Its gaps
 are small: the grid is built whole inside the sheet's `List` (L29), a locked category shows no pick
 where Android shows the submitted one (L30), taps are not ignored while a vote is in flight (L31),
-and posters are not downsampled to the tile (L7).
+and posters are not downsampled to the tile (L7). L30 and L31 were fixed on 12 Dec 2026.
 
 ## Changes reviewed in this refresh
 
@@ -126,8 +126,8 @@ nominee rows with a poster grid.
   at web `develop` `7213804`), no function deletes a vote, and `ceremonyVotes` and the legacy `votes`
   are `allow write: if false` (`firestore.rules:137-142, 162-165`). Removing a submitted pick needs a
   new callable; see "Vote removal" below. Android has the same colours, sizes and tap rules (its
-  column width and spacing follow Material defaults); it differs on the two points noted as L30 and
-  L31.
+  column width and spacing follow Material defaults). It differed on the two points noted as L30 and
+  L31, both fixed on 12 Dec 2026.
 - *Accessibility:* a tile that can be picked is one `Button`, labelled from the title, subtitle and
   winner state, with the `isSelected` trait and the hint "Removes your pick" when a tap would remove
   the pick (`NomineePosterGrid.swift:76-83`, `NomineePosterCellState.swift:95-158`); the badges are
@@ -1106,7 +1106,15 @@ visible cost; a category with 20 or more nominees would build them all and fetch
 open. Fix if categories grow: move the grid out of the `List` into a `ScrollView`, with the status,
 winner and join sections as plain views above it.
 
-**L30. A locked category hides the user's own pick.** **[New; old behaviour, now a parity gap]**
+**L30. A locked category hides the user's own pick.** **[Fixed 12 Dec 2026]**
+*12 Dec 2026: fixed. The sheet now passes the pick to draw from `NomineePick.displayed(selected:saved:hasWinner:canVote:)`:
+nothing once a winner is announced, only the submitted pick while voting is closed, otherwise the
+current pick. This matches Android's `displayedPickId`. `showsSelection` is now just `isSelected`, so a
+locked category shows the submitted pick with the green border, and VoiceOver reads "Selected". Taps
+on it still do nothing, or play the trailer, and it gets no removal hint. As on Android, a user with
+no open competition now sees their submitted pick too. Tests: `testDisplayed*` (3),
+`testLockedSubmittedPick*` (2) and `testBorderSelectedWhenLocked`; 179/179 pass. The finding as
+written:*
 `NomineePosterCellState.showsSelection` is `isSelected && !isLocked`
 (`NomineePosterCellState.swift:69-71`) and the sheet passes `isLocked: !canVote`
 (`CeremonyDetailView.swift:386`), so between the lock and the winner announcement nothing in the
@@ -1116,7 +1124,10 @@ showing the submitted pick while locked and hides it only once a winner is annou
 apps differ for those hours. Fix: show `savedNomineeId` with the green border while locked and no
 winner; keep hiding it once a winner is shown.
 
-**L31. Tiles stay tappable while a vote is being submitted.** **[New]**
+**L31. Tiles stay tappable while a vote is being submitted.** **[Fixed 12 Dec 2026]**
+*12 Dec 2026: fixed. `onSelect` now guards with `NomineePick.tapsEnabled(canVote:isVoting:)`
+(`canVote && !isVoting`), as Android does. Test: `testTapsEnabledOnlyWhenVotingOpenAndNotSaving`.
+The finding as written:*
 `onSelect` checks `canVote` but not `isVoting` (`CeremonyDetailView.swift:388-397`). Submit is
 disabled meanwhile (`:448`) and `castVote` keeps the nominee it sent in `pendingNomineeId`, so the
 stored vote is right, but a tap during the 1–5 s wait moves the green border to another nominee, or
@@ -1166,7 +1177,6 @@ not removed.*
     (L3).
 11. After both 1.5.0 store builds are out and 1.2.0 (the iOS store version before 1.5.0) has faded, tighten the `users` rule so a client
     can't clear `fcmTokens` (H8 follow-up) and fix its stale comment.
-12. Poster grid follow-ups: ignore taps while a vote is in flight (L31), show the submitted pick
-    while a category is locked (L30), downsample posters to the tile (L7), and lift the title line
-    limit and split the removal hint (L32). Take the grid out of the `List` only if categories grow
+12. Poster grid follow-ups: downsample posters to the tile (L7), and lift the title line limit
+    and split the removal hint (L32). L30 and L31 were fixed on 12 Dec 2026. Take the grid out of the `List` only if categories grow
     past ten nominees (L29).

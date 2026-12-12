@@ -26,7 +26,8 @@ nonisolated struct NomineePosterCellState: Equatable {
     let subtitle: String?
     /// The http or https image URL to load (small TMDB sizes upgraded), or nil when no usable image is given.
     let imageURL: URL?
-    /// Whether the user has selected this nominee.
+    /// Whether this nominee is drawn as the user's pick. The caller decides which pick to draw
+    /// (`NomineePick.displayed`), so a locked category still shows the submitted pick.
     let isSelected: Bool
     /// Whether this nominee won the category.
     let isWinner: Bool
@@ -65,9 +66,10 @@ nonisolated struct NomineePosterCellState: Equatable {
         return !isLocked
     }
 
-    /// True when the selection mark should show, which needs a selection and an unlocked category.
+    /// True when the selection mark should show. Shown while locked too: the caller passes only
+    /// the submitted pick then, and no pick once a winner is announced (`NomineePick.displayed`).
     var showsSelection: Bool {
-        return isSelected && !isLocked
+        return isSelected
     }
 
     /// True when the winner mark should show, whether or not voting is locked.
@@ -169,5 +171,26 @@ nonisolated enum NomineePick {
             return saved
         }
         return tappedId
+    }
+
+    /// Whether a tap on a card may change the pick: voting is open and no vote is being saved.
+    /// While a vote is saving, the sheet waits for the nominee it sent to be confirmed, so a tap
+    /// then would move the border away from the pick being stored.
+    static func tapsEnabled(canVote: Bool, isVoting: Bool) -> Bool {
+        return canVote && !isVoting
+    }
+
+    /// The nominee to draw as the user's pick. Nothing once a winner is announced (the winner's
+    /// gold border takes over), only the submitted pick while voting is closed (so an unsubmitted
+    /// pick never looks stored), and otherwise the current pick. Matches Android's
+    /// `NomineePick.displayedPickId`.
+    static func displayed(selected: String?, saved: String?, hasWinner: Bool, canVote: Bool) -> String? {
+        if hasWinner {
+            return nil
+        }
+        if !canVote {
+            return saved
+        }
+        return selected
     }
 }
