@@ -337,6 +337,7 @@ struct CategoryViewSheet: View {
                         Text("No nominees available")
                             .foregroundStyle(.secondary)
                     } else {
+                        ListCornerSpacerRow()
                         NomineePosterGrid(
                             nominees: category.nominees,
                             selectedNomineeId: NomineePick.displayed(
@@ -375,6 +376,7 @@ struct CategoryViewSheet: View {
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                        ListCornerSpacerRow()
                     }
                 } header: {
                     Text(canVote ? "Select your prediction" : "Nominees")
@@ -422,6 +424,8 @@ struct CategoryViewSheet: View {
                     .background(.bar)
                 }
             }
+            // Lets ListCornerSpacerRow be zero height (the setting only works on the List itself).
+            .environment(\.defaultMinListRowHeight, 0)
             .navigationTitle(category.name)
             .navigationBarTitleDisplayMode(.inline)
             .contentMargins(.top, category.hasWinner || showsJoinCompetitionStrip ? 8 : -10, for: .scrollContent)
@@ -586,6 +590,21 @@ struct CategoryViewSheet: View {
     }
 }
 
+/// An invisible, zero-height List row. The List clips the first and last rows of a section to
+/// the section's rounded corners, which cut off the border of a picked poster in the grid's
+/// corners. One of these above and one below the grid keep it off those corners. It needs
+/// `.environment(\.defaultMinListRowHeight, 0)` on the List, or it takes a full row's height.
+private struct ListCornerSpacerRow: View {
+    var body: some View {
+        Color.clear
+            .frame(height: 0)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Previews
 
 #Preview("Category Vote Sheet") {
@@ -605,6 +624,7 @@ private struct CategoryVoteSheetPreview: View {
                 }
 
                 Section {
+                    ListCornerSpacerRow()
                     NomineePosterGrid(
                         nominees: category.nominees,
                         selectedNomineeId: selectedNomineeId,
@@ -620,10 +640,12 @@ private struct CategoryVoteSheetPreview: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                    ListCornerSpacerRow()
                 } header: {
                     Text("Select your prediction")
                 }
             }
+            .environment(\.defaultMinListRowHeight, 0)
             .navigationTitle("Best Picture")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
