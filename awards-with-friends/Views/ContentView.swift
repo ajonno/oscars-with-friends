@@ -25,7 +25,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut, value: authService.user != nil)
-        .devEnvironmentBanner()
+        .devEnvironmentTint()
     }
 }
 
@@ -163,17 +163,22 @@ struct SigningOutOverlay: View {
 }
 
 private extension View {
+    /// Dev builds tint the status bar orange. The tint sits only behind the status bar, which
+    /// never holds app controls, and takes no part in layout or touches, so it can't cover anything.
     @ViewBuilder
-    func devEnvironmentBanner() -> some View {
+    func devEnvironmentTint() -> some View {
         #if FIREBASE_DEV
-        self.safeAreaInset(edge: .top) {
-            Text("DEV FIREBASE")
-                .font(.caption.weight(.bold))
-                .tracking(1.2)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(Color.orange.gradient)
+        self.overlay {
+            // Respects the safe area, so it starts below the status bar and reports the status
+            // bar's height as its top inset. The colour is shifted up into the status bar.
+            GeometryReader { proxy in
+                Color.orange
+                    .frame(maxWidth: .infinity)
+                    .frame(height: proxy.safeAreaInsets.top)
+                    .offset(y: -proxy.safeAreaInsets.top)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
         #else
         self

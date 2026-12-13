@@ -124,7 +124,9 @@ nonisolated struct CategoryRowState: Equatable, Identifiable {
             }
         case .correct, .incorrect, .decided:
             rowLine = CategoryListLogic.winnerText(winners)
-        case .toPick, .lockedNoPick, .open, .locked:
+        case .lockedNoPick:
+            rowLine = "No pick made"
+        case .toPick, .open, .locked:
             rowLine = CategoryListLogic.nomineeCountText(item.nominees.count)
         }
 
@@ -314,7 +316,7 @@ nonisolated enum CategoryListLogic {
         case .toPick: return "To pick"
         case .picked: return "Picked"
         case .lockedPicked: return "Locked"
-        case .lockedNoPick: return "No pick"
+        case .lockedNoPick: return "Locked"
         case .correct: return "Correct"
         case .incorrect: return "Incorrect"
         case .decided: return "Decided"
@@ -329,7 +331,7 @@ nonisolated enum CategoryListLogic {
         case .toPick: return .blue
         case .picked: return .green
         case .lockedPicked: return .orange
-        case .lockedNoPick: return .grey
+        case .lockedNoPick: return .orange
         case .correct: return .gold
         case .incorrect: return .red
         case .decided: return .grey
@@ -433,9 +435,10 @@ nonisolated enum CategoryListLogic {
         }
     }
 
-    /// The number of categories that match a filter.
-    static func count(_ filter: CategoryListFilter, items: [CategoryListItem], context: CategoryListContext) -> Int {
-        items.filter { matches(filter, item: $0, context: context) }.count
+    /// The number of categories that match a filter and the search query, so a chip's count
+    /// equals the rows it shows. An empty query counts every category under the filter.
+    static func count(_ filter: CategoryListFilter, items: [CategoryListItem], query: String = "", context: CategoryListContext) -> Int {
+        items.filter { matches(filter, item: $0, context: context) && matchesSearch(query, item: $0) }.count
     }
 
     /// The filter chips to show, in their fixed order, keeping the all and selected chips and those with categories.

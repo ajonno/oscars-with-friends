@@ -218,7 +218,7 @@ final class CategoryListStateTests: XCTestCase {
             (.toPick, "To pick", .blue, .plus),
             (.picked, "Picked", .green, .check),
             (.lockedPicked, "Locked", .orange, .lock),
-            (.lockedNoPick, "No pick", .grey, .lock),
+            (.lockedNoPick, "Locked", .orange, .lock),
             (.correct, "Correct", .gold, .trophy),
             (.incorrect, "Incorrect", .red, .xmark),
             (.decided, "Decided", .grey, .trophy),
@@ -295,6 +295,29 @@ final class CategoryListStateTests: XCTestCase {
         XCTAssertEqual(single.line, "1 nominee")
     }
 
+    func testLockedNoPickRowSaysLockedAndNoPickMade() {
+        let row = CategoryRowState(item: item(locked: true), context: inComp)
+        XCTAssertEqual(row.status, .lockedNoPick)
+        XCTAssertEqual(row.pillLabel, "Locked")
+        XCTAssertEqual(row.tone, .orange)
+        XCTAssertEqual(row.glyph, .lock)
+        XCTAssertEqual(row.line, "No pick made")
+        XCTAssertNil(row.detail)
+        XCTAssertEqual(row.poster, .empty)
+        XCTAssertEqual(row.accessibilityLabel, "Best Motion Picture \u{2013} Drama, Locked, No pick made")
+
+        let closed = CategoryRowState(item: item(), context: closedComp)
+        XCTAssertEqual(closed.status, .lockedNoPick)
+        XCTAssertEqual(closed.pillLabel, "Locked")
+        XCTAssertEqual(closed.line, "No pick made")
+
+        let outside = CategoryRowState(item: item(locked: true), context: noComp)
+        XCTAssertEqual(outside.status, .locked)
+        XCTAssertEqual(outside.pillLabel, "Locked")
+        XCTAssertEqual(outside.tone, .grey)
+        XCTAssertEqual(outside.line, "4 nominees")
+    }
+
     func testImageURLRules() {
         XCTAssertNil(CategoryListLogic.imageURL(for: nominee("x", "X", image: "ftp://x/y.jpg")))
         XCTAssertNil(CategoryListLogic.imageURL(for: nominee("x", "X", image: "   ")))
@@ -347,6 +370,41 @@ final class CategoryListStateTests: XCTestCase {
         XCTAssertEqual(items.filter { CategoryListLogic.matches(.picked, item: $0, context: inComp) }.map(\.id), ["b", "c", "e", "f"])
         XCTAssertEqual(items.filter { CategoryListLogic.matches(.locked, item: $0, context: inComp) }.map(\.id), ["c", "d"])
         XCTAssertEqual(items.filter { CategoryListLogic.matches(.results, item: $0, context: inComp) }.map(\.id), ["e", "f", "g"])
+    }
+
+    func testFilterCountsFollowSearchQuery() {
+        let items = [
+            item("p1", name: "Best Motion Picture \u{2013} Drama", voted: "hamnet"),
+            item("p2", name: "Best Male Actor in a Motion Picture \u{2013} Drama", voted: "hamnet"),
+            item("p3", name: "Best Female Actor in a Motion Picture \u{2013} Drama", voted: "sinners"),
+            item("p4", name: "Best Motion Picture \u{2013} Musical or Comedy", voted: "sinners"),
+            item("t1", name: "Best Supporting Female Actor"),
+            item("l1", name: "Best Director", locked: true),
+        ]
+
+        XCTAssertEqual(CategoryListLogic.count(.picked, items: items, context: inComp), 4)
+        XCTAssertEqual(CategoryListLogic.count(.picked, items: items, query: "", context: inComp), 4)
+        XCTAssertEqual(CategoryListLogic.count(.picked, items: items, query: "actor", context: inComp), 2)
+        XCTAssertEqual(CategoryListLogic.count(.all, items: items, query: "actor", context: inComp), 3)
+        XCTAssertEqual(CategoryListLogic.count(.toPick, items: items, query: "actor", context: inComp), 1)
+        XCTAssertEqual(CategoryListLogic.count(.locked, items: items, query: "actor", context: inComp), 0)
+        XCTAssertEqual(CategoryListLogic.count(.locked, items: items, query: "director", context: inComp), 1)
+        XCTAssertEqual(CategoryListLogic.count(.picked, items: items, query: "  ACTOR ", context: inComp), 2)
+        XCTAssertEqual(CategoryListLogic.count(.all, items: items, query: "skarsgard", context: inComp), 6)
+
+        for filter in CategoryListFilter.allCases {
+            XCTAssertEqual(CategoryListLogic.count(filter, items: items, query: "zzz", context: inComp), 0, "filter \(filter)")
+        }
+
+        for filter in CategoryListFilter.allCases {
+            for query in ["", "actor", "director", "zzz"] {
+                XCTAssertEqual(
+                    CategoryListLogic.count(filter, items: items, query: query, context: inComp),
+                    CategoryListLogic.visibleItems(items, filter: filter, query: query, context: inComp).count,
+                    "filter \(filter) query \(query)"
+                )
+            }
+        }
     }
 
     func testVisibleFilters() {

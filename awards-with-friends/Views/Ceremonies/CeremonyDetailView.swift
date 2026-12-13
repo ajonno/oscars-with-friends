@@ -115,7 +115,7 @@ struct CeremonyDetailView: View {
         let filters = CategoryListLogic.visibleFilters(items: items, selected: listFilter, context: context)
         var counts: [CategoryListFilter: Int] = [:]
         for filter in CategoryListFilter.allCases {
-            counts[filter] = CategoryListLogic.count(filter, items: items, context: context)
+            counts[filter] = CategoryListLogic.count(filter, items: items, query: searchText, context: context)
         }
         return ScrollView {
             LazyVStack(spacing: 10) {
