@@ -1,7 +1,9 @@
 import Foundation
 import FirebaseFirestore
 
-struct Nominee: Codable, Identifiable, Hashable {
+/// Plain data, so its conformances don't need the main actor: the category list's nonisolated
+/// state types compare nominees with `==`.
+nonisolated struct Nominee: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let subtitle: String?
