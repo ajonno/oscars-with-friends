@@ -166,38 +166,20 @@ struct HomeView: View {
                         .fontWeight(.bold)
 
                     Spacer()
-
-                    Menu {
-                        Button {
-                            if canAccessCompetitions {
-                                showCreateCompetition = true
-                            } else {
-                                showPaywall = true
-                            }
-                        } label: {
-                            Label("Create Competition", systemImage: "plus.circle")
-                        }
-
-                        Button {
-                            if canAccessCompetitions {
-                                showJoinCompetition = true
-                            } else {
-                                showPaywall = true
-                            }
-                        } label: {
-                            Label("Join Competition", systemImage: "person.badge.plus")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.title2)
-                            .foregroundStyle(.blue)
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 8)
 
                 AppUpdateBanner()
+
+                if !competitions.isEmpty {
+                    CompetitionActionBar(onCreate: { startCreate() }, onJoin: { startJoin() })
+                }
+
+                if !isLoading && !awardChips.isEmpty {
+                    AwardChipsBar(chips: awardChips, selected: activeAward, onSelect: { selectedAward = $0 })
+                }
 
                 if !competitions.isEmpty {
                     Picker("Filter", selection: $filter) {
@@ -208,10 +190,6 @@ struct HomeView: View {
                     .pickerStyle(.segmented)
                     .padding(.horizontal)
                     .padding(.vertical, 8)
-                }
-
-                if !isLoading && !awardChips.isEmpty {
-                    AwardChipsBar(chips: awardChips, selected: activeAward, onSelect: { selectedAward = $0 })
                 }
 
                 Group {

@@ -5,7 +5,11 @@ import UIKit
 enum CompetitionAwardColors {
     static let secondaryText = adaptive(light: 0x6C6C70, dark: 0xAEAEB2)
     static let link = adaptive(light: 0x0A63D1, dark: 0x4DA3FF)
-    static let chipSelectedFill = Color(uiColor: awardRGB(0x0A63D1))
+    /// Filled action buttons (New competition, Create Competition): white text on it passes 4.5:1.
+    static let actionFill = Color(uiColor: awardRGB(0x0A63D1))
+    /// The selected award chip: charcoal in light mode, near-white in dark, so it never looks like an action button.
+    static let chipSelectedFill = adaptive(light: 0x1C1C1E, dark: 0xF2F2F7)
+    static let chipSelectedText = adaptive(light: 0xFFFFFF, dark: 0x000000)
     static let leaderboardFill = adaptive(light: 0xFFF4CC, dark: 0x3A3220)
     static let leaderboardGlyph = adaptive(light: 0x8A6A00, dark: 0xFFD60A)
     static let inviteFill = adaptive(light: 0xE6F0FC, dark: 0x1E2F48)
@@ -77,7 +81,7 @@ struct AwardChipButton: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(Capsule().fill(isSelected ? CompetitionAwardColors.chipSelectedFill : CompetitionAwardColors.cardBackground))
-            .foregroundStyle(isSelected ? Color.white : Color.primary)
+            .foregroundStyle(isSelected ? CompetitionAwardColors.chipSelectedText : Color.primary)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -323,7 +327,7 @@ struct CompetitionAwardRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(competition.name)
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(isInactive ? CompetitionAwardColors.secondaryText : Color.primary)
                             .multilineTextAlignment(.leading)
                         Text("\(detail) · \(Text(statusName).fontWeight(.semibold).foregroundStyle(statusColor))")
                             .font(.subheadline)
@@ -347,7 +351,6 @@ struct CompetitionAwardRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .opacity(isInactive ? 0.5 : 1)
     }
 }
 
@@ -449,7 +452,7 @@ struct CompetitionSeasonEmptyCard: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                         .frame(minHeight: 44)
-                        .background(RoundedRectangle(cornerRadius: 22).fill(CompetitionAwardColors.chipSelectedFill))
+                        .background(RoundedRectangle(cornerRadius: 22).fill(CompetitionAwardColors.actionFill))
                 }
                 .buttonStyle(.plain)
                 Button(action: onJoin) {
@@ -469,5 +472,42 @@ struct CompetitionSeasonEmptyCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).fill(CompetitionAwardColors.cardBackground))
+    }
+}
+
+/// "New competition" and "Join with code" side by side under the title; stacked at accessibility text sizes.
+struct CompetitionActionBar: View {
+    let onCreate: () -> Void
+    let onJoin: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            actionButton("New competition", systemImage: "plus", fill: CompetitionAwardColors.actionFill, foreground: Color.white, action: onCreate)
+            actionButton("Join with code", systemImage: "person.badge.plus", fill: CompetitionAwardColors.inviteFill, foreground: CompetitionAwardColors.link, action: onJoin)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    private func actionButton(_ title: String, systemImage: String, fill: Color, foreground: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(foreground)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(RoundedRectangle(cornerRadius: 12).fill(fill))
+                .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
     }
 }
