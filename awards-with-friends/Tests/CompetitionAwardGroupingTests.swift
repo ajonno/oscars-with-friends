@@ -606,3 +606,32 @@ final class CompetitionAwardGroupingTests: XCTestCase {
         XCTAssertEqual(CompetitionAwardGrouping.unknownEventName, "Unknown Event")
     }
 }
+
+final class EqualColumnsOrStackLayoutTests: XCTestCase {
+
+    func testEmptyIsNotSideBySide() {
+        XCTAssertFalse(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [], width: 343, spacing: 10))
+    }
+
+    func testBothFitHalfWidth() {
+        XCTAssertTrue(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [150, 140], width: 343, spacing: 10))
+    }
+
+    func testOneTooWideStacks() {
+        XCTAssertFalse(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [170, 140], width: 343, spacing: 10))
+    }
+
+    func testExactColumnWidthFits() {
+        XCTAssertTrue(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [166.5, 100], width: 343, spacing: 10))
+    }
+
+    func testRoundingAllowance() {
+        XCTAssertTrue(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [166.9, 100], width: 343, spacing: 10))
+        XCTAssertFalse(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [167.1, 100], width: 343, spacing: 10))
+    }
+
+    func testSingleSubviewUsesFullWidth() {
+        XCTAssertTrue(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [300], width: 343, spacing: 10))
+        XCTAssertFalse(EqualColumnsOrStackLayout.fitsSideBySide(idealWidths: [350], width: 343, spacing: 10))
+    }
+}

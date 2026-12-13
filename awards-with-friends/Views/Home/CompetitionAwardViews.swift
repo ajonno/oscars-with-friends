@@ -475,18 +475,69 @@ struct CompetitionSeasonEmptyCard: View {
     }
 }
 
-/// "New competition" and "Join with code" side by side under the title; stacked at accessibility text sizes.
+/// Places its subviews side by side in equal-width columns when every subview's single-line (ideal) width fits its column,
+/// with every column as tall as the tallest; otherwise stacks them full width.
+nonisolated struct EqualColumnsOrStackLayout: Layout {
+    var spacing: CGFloat = 10
+
+    /// True when each ideal width fits in one of `count` equal columns across `width`. False for no widths.
+    static func fitsSideBySide(idealWidths: [CGFloat], width: CGFloat, spacing: CGFloat) -> Bool {
+        guard !idealWidths.isEmpty else { return false }
+        let column = (width - spacing * CGFloat(idealWidths.count - 1)) / CGFloat(idealWidths.count)
+        return idealWidths.allSatisfy { $0 <= column + 0.5 }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let width = proposal.width ?? (ideal.reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)))
+        if Self.fitsSideBySide(idealWidths: ideal, width: width, spacing: spacing) {
+            let column = (width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count)
+            let height = subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+            return CGSize(width: width, height: height)
+        }
+        var height: CGFloat = spacing * CGFloat(subviews.count - 1)
+        for index in subviews.indices {
+            height += subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        if Self.fitsSideBySide(idealWidths: ideal, width: bounds.width, spacing: spacing) {
+            let column = (bounds.width - spacing * CGFloat(subviews.count - 1)) / CGFloat(subviews.count)
+            let rowHeight = subviews.map { $0.sizeThatFits(ProposedViewSize(width: column, height: nil)).height }.max() ?? 0
+            for index in subviews.indices {
+                subviews[index].place(
+                    at: CGPoint(x: bounds.minX + CGFloat(index) * (column + spacing), y: bounds.minY),
+                    anchor: .topLeading,
+                    proposal: ProposedViewSize(width: column, height: rowHeight)
+                )
+            }
+        } else {
+            var y = bounds.minY
+            for index in subviews.indices {
+                let height = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+                subviews[index].place(
+                    at: CGPoint(x: bounds.minX, y: y),
+                    anchor: .topLeading,
+                    proposal: ProposedViewSize(width: bounds.width, height: height)
+                )
+                y += height + spacing
+            }
+        }
+    }
+}
+
+/// "New competition" and "Join with code": side by side when both labels fit on one line, otherwise stacked.
 struct CompetitionActionBar: View {
     let onCreate: () -> Void
     let onJoin: () -> Void
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 10))
-        layout {
+        EqualColumnsOrStackLayout(spacing: 10) {
             actionButton("New competition", systemImage: "plus", fill: CompetitionAwardColors.actionFill, foreground: Color.white, action: onCreate)
             actionButton("Join with code", systemImage: "person.badge.plus", fill: CompetitionAwardColors.inviteFill, foreground: CompetitionAwardColors.link, action: onJoin)
         }
@@ -502,9 +553,9 @@ struct CompetitionActionBar: View {
                 .foregroundStyle(foreground)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity)
                 .background(RoundedRectangle(cornerRadius: 12).fill(fill))
                 .contentShape(RoundedRectangle(cornerRadius: 12))
         }
