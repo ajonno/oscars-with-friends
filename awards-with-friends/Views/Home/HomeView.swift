@@ -20,6 +20,13 @@ struct HomeView: View {
     @State private var error: String?
     @State private var filter: CompetitionFilter = .all
     @State private var refreshTrigger = UUID()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var ceremonies: [Ceremony] = []
+    @State private var selectedAward: AwardFilter = .all
+    /// Earlier years the user has opened. Kept while the app runs; empty on launch.
+    @State private var expandedYears: Set<Int> = []
+    @State private var today = Date()
+    @State private var selectedCeremony: Ceremony?
 
     private var storeService: StoreService { StoreService.shared }
     private var configService: ConfigService { ConfigService.shared }
@@ -75,9 +82,79 @@ struct HomeView: View {
             }
     }
 
-    private func isCompetitionTappable(_ competition: Competition) -> Bool {
-        // All visible competitions are tappable
-        return true
+    /// The event type's document ID for a slug or ID; unknown values unchanged.
+    private func canonicalEvent(_ event: String?) -> String? {
+        guard let event else { return nil }
+        return EventTypeCache.shared.eventTypes.first { $0.slug == event || $0.id == event }?.id ?? event
+    }
+
+    private func eventName(_ event: String?) -> String {
+        guard event != nil else { return CompetitionAwardGrouping.unknownEventName }
+        return EventTypeCache.shared.displayName(for: event)
+    }
+
+    /// Ceremonies as the grouping needs them: canonical event for matching, raw values for queries.
+    private var awardCeremonies: [AwardCeremony] {
+        ceremonies.compactMap { ceremony in
+            guard let id = ceremony.id else { return nil }
+            return AwardCeremony(
+                id: id,
+                event: canonicalEvent(ceremony.event),
+                queryEvent: ceremony.event,
+                year: ceremony.year,
+                date: ceremony.date?.dateValue(),
+                isHidden: ceremony.hidden == true,
+                isComplete: ceremony.status == .complete || ceremony.status == .completed
+            )
+        }
+    }
+
+    private var awardChips: [AwardChip] {
+        CompetitionAwardGrouping.chips(for: filteredCompetitions, event: { canonicalEvent($0.event) }, name: eventName)
+    }
+
+    private var activeAward: AwardFilter {
+        CompetitionAwardGrouping.effectiveFilter(selectedAward, chips: awardChips)
+    }
+
+    private var activeAwardName: String? {
+        if case .event(let event) = activeAward { return eventName(event) }
+        return nil
+    }
+
+    private var awardSections: CeremonyYearSections<AwardGroup<Competition>> {
+        let items = CompetitionAwardGrouping.filter(filteredCompetitions, by: activeAward, event: { canonicalEvent($0.event) })
+        let groups = CompetitionAwardGrouping.groups(
+            for: items,
+            ceremonies: awardCeremonies,
+            today: today,
+            key: { AwardKey(event: canonicalEvent($0.event), year: $0.ceremonyYear) },
+            name: eventName
+        )
+        return CompetitionAwardGrouping.sections(for: groups, today: today)
+    }
+
+    private func startCreate() {
+        if canAccessCompetitions { showCreateCompetition = true } else { showPaywall = true }
+    }
+
+    private func startJoin() {
+        if canAccessCompetitions { showJoinCompetition = true } else { showPaywall = true }
+    }
+
+    private func openCeremony(_ awardCeremony: AwardCeremony?) {
+        guard let id = awardCeremony?.id, let ceremony = ceremonies.first(where: { $0.id == id }) else { return }
+        selectedCeremony = ceremony
+    }
+
+    private var isShowingCeremony: Binding<Bool> {
+        Binding(get: { selectedCeremony != nil }, set: { if !$0 { selectedCeremony = nil } })
+    }
+
+    private func toggleYear(_ year: Int) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            if expandedYears.contains(year) { expandedYears.remove(year) } else { expandedYears.insert(year) }
+        }
     }
 
     var body: some View {
@@ -133,6 +210,10 @@ struct HomeView: View {
                     .padding(.vertical, 8)
                 }
 
+                if !isLoading && !awardChips.isEmpty {
+                    AwardChipsBar(chips: awardChips, selected: activeAward, onSelect: { selectedAward = $0 })
+                }
+
                 Group {
                     if isLoading {
                         Spacer()
@@ -147,6 +228,7 @@ struct HomeView: View {
                     }
                 }
             }
+            .background(CompetitionAwardColors.pageBackground.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showCreateCompetition) {
                 CreateCompetitionView()
@@ -170,6 +252,15 @@ struct HomeView: View {
             .navigationDestination(item: $leaderboardCompetition) { competition in
                 LeaderboardView(competition: competition)
             }
+            .navigationDestination(isPresented: isShowingCeremony) {
+                if let ceremony = selectedCeremony {
+                    CeremonyDetailView(ceremony: ceremony)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .switchToCompetitionsTab)) { _ in
+                // The ceremony's "your competitions" link: we are already on this tab, so go back to the list.
+                selectedCeremony = nil
+            }
             .sheet(item: $shareCompetition) { competition in
                 InviteSheet(competition: competition)
                     .presentationDetents([.medium])
@@ -179,6 +270,12 @@ struct HomeView: View {
             }
             .task(id: refreshTrigger) {
                 await loadCompetitions()
+            }
+            .task {
+                await loadCeremonies()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { today = Date() }
             }
             .task {
                 await AppUpdateService.shared.checkIfNeeded()
@@ -266,30 +363,62 @@ struct HomeView: View {
     }
 
     private var competitionsList: some View {
-        List(filteredCompetitions) { competition in
-            let isTappable = isCompetitionTappable(competition)
-
-            CompetitionCard(
-                competition: competition,
-                isDisabled: !isTappable,
-                isOwner: competition.createdBy == currentUserId,
-                onLeaderboardTap: {
-                    leaderboardCompetition = competition
-                },
-                onShareTap: {
-                    shareCompetition = competition
+        let sections = awardSections
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                CompetitionSectionLabel(text: "This season · \(String(sections.currentSeasonYear))")
+                if sections.current.isEmpty {
+                    CompetitionSeasonEmptyCard(
+                        title: CompetitionAwardGrouping.emptySeasonTitle(year: sections.currentSeasonYear, filterName: activeAwardName),
+                        message: CompetitionAwardGrouping.emptySeasonMessage,
+                        onCreate: { startCreate() },
+                        onJoin: { startJoin() }
+                    )
+                } else {
+                    ForEach(sections.current, id: \.key) { group in
+                        awardCard(group)
+                    }
                 }
-            )
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if isTappable {
-                    selectedCompetition = competition
+                if !sections.previous.isEmpty {
+                    CompetitionSectionLabel(text: "Previous seasons")
+                        .padding(.top, 8)
+                    ForEach(sections.previous, id: \.year) { yearGroup in
+                        CompetitionYearRow(
+                            year: yearGroup.year,
+                            count: yearGroup.items.reduce(0) { $0 + $1.items.count },
+                            isExpanded: expandedYears.contains(yearGroup.year),
+                            onToggle: { toggleYear(yearGroup.year) }
+                        )
+                        if expandedYears.contains(yearGroup.year) {
+                            ForEach(yearGroup.items, id: \.key) { group in
+                                awardCard(group)
+                            }
+                        }
+                    }
                 }
             }
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-            .listRowSeparator(.hidden)
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 24)
         }
-        .listStyle(.plain)
+    }
+
+    private func awardCard(_ group: AwardGroup<Competition>) -> some View {
+        AwardCardView(
+            group: group,
+            subtitle: CompetitionAwardGrouping.subtitle(for: group.ceremony, today: today),
+            link: CompetitionAwardGrouping.link(
+                for: group.ceremony,
+                allInactive: group.items.allSatisfy { $0.status == .inactive },
+                today: today
+            ),
+            eventColorHex: EventTypeCache.shared.color(for: group.key.event),
+            currentUserId: currentUserId,
+            onOpenCeremony: { openCeremony(group.ceremony) },
+            onOpenCompetition: { selectedCompetition = $0 },
+            onLeaderboard: { leaderboardCompetition = $0 },
+            onInvite: { shareCompetition = $0 }
+        )
     }
 
     private func loadCompetitions() async {
@@ -304,6 +433,17 @@ struct HomeView: View {
         } catch {
             self.error = error.localizedDescription
             isLoading = false
+        }
+    }
+
+    /// Ceremonies give each award card its date and its link to the ceremony.
+    private func loadCeremonies() async {
+        do {
+            for try await updated in FirestoreService.shared.ceremoniesStream() {
+                ceremonies = updated
+            }
+        } catch {
+            // Keep the last list: the award cards still show, without dates or links.
         }
     }
 }
