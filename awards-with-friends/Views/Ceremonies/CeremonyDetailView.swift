@@ -20,14 +20,30 @@ struct CeremonyDetailView: View {
     @State private var error: String?
     @State private var selectedCategory: Category?
     @State private var showInviteSheet = false
+    @State private var searchText = ""
+    @State private var listFilter: CategoryListFilter = .all
 
     // Show votes if user has ANY competition for this ceremony (not just open ones)
     private var activeVotes: [String: Vote] {
         hasAnyCompetition ? votes : [:]
     }
 
-    private var votedCount: Int {
-        categories.filter { activeVotes[$0.id ?? ""] != nil }.count
+    private var listContext: CategoryListContext {
+        CategoryListContext(inCompetition: hasAnyCompetition, canVote: openCompetitionCount > 0)
+    }
+
+    private var listItems: [CategoryListItem] {
+        categories.map { category in
+            let categoryId = category.id ?? ""
+            return CategoryListItem(
+                id: categoryId,
+                name: category.name,
+                nominees: category.nominees,
+                isLocked: category.isVotingLocked,
+                correctNomineeIds: category.resolvedCorrectNomineeIds,
+                votedNomineeId: activeVotes[categoryId]?.nomineeId
+            )
+        }
     }
 
     var body: some View {
@@ -52,9 +68,9 @@ struct CeremonyDetailView: View {
                     Text(ceremony.name)
                         .font(.headline)
                     if !categories.isEmpty {
-                        Text("\(votedCount)/\(categories.count) predictions")
+                        Text(CategoryListLogic.headerSubtitle(items: listItems, context: listContext))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(CategoryListPalette.secondaryText.color)
                     }
                 }
             }
@@ -93,45 +109,63 @@ struct CeremonyDetailView: View {
     }
 
     private var categoriesList: some View {
-        List {
-            Section {
-                Button {
-                    NotificationCenter.default.post(name: .switchToCompetitionsTab, object: nil)
-                } label: {
-                    HStack {
-                        Image(systemName: "person.3.fill")
-                            .foregroundStyle(openCompetitionCount > 0 ? .blue : .orange)
-                        if openCompetitionCount > 0 {
-                            Text("You can vote in \(openCompetitionCount) active \(openCompetitionCount == 1 ? "competition" : "competitions")")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text("Join a competition to vote on awards!")
-                                .foregroundStyle(.orange)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .foregroundStyle(.tertiary)
-                            .font(.caption)
-                    }
-                    .font(.subheadline)
-                }
-                .buttonStyle(.plain)
-            }
-
-            Section {
-                ForEach(categories) { category in
-                    Button {
-                        selectedCategory = category
-                    } label: {
-                        BrowseCategoryRow(category: category, vote: activeVotes[category.id ?? ""])
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Rectangle())
-                }
-            }
+        let items = listItems
+        let context = listContext
+        let visible = CategoryListLogic.visibleItems(items, filter: listFilter, query: searchText, context: context)
+        let filters = CategoryListLogic.visibleFilters(items: items, selected: listFilter, context: context)
+        var counts: [CategoryListFilter: Int] = [:]
+        for filter in CategoryListFilter.allCases {
+            counts[filter] = CategoryListLogic.count(filter, items: items, context: context)
         }
-        .contentMargins(.top, 10, for: .scrollContent)
-        .listSectionSpacing(20)
+        return ScrollView {
+            LazyVStack(spacing: 10) {
+                CategoryFilterChips(filters: filters, counts: counts, selected: $listFilter)
+
+                Group {
+                    if context.inCompetition {
+                        CategoryProgressCard(
+                            summary: CategoryListSummary(items: items, context: context),
+                            linkText: CategoryListLogic.competitionLinkText(openCompetitionCount: openCompetitionCount),
+                            onLinkTap: showCompetitions
+                        )
+                    } else {
+                        CategoryJoinCompetitionCard(onTap: showCompetitions)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 4)
+
+                if visible.isEmpty {
+                    CategoryListEmptyView(
+                        title: CategoryListLogic.emptyTitle(query: searchText, filter: listFilter),
+                        message: CategoryListLogic.emptyMessage(query: searchText, filter: listFilter)
+                    ) {
+                        searchText = ""
+                        listFilter = .all
+                    }
+                } else {
+                    ForEach(visible) { item in
+                        CategoryCardRow(state: CategoryRowState(item: item, context: context)) {
+                            selectedCategory = categories.first { $0.id == item.id }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .background(CategoryListPalette.page.color)
+        .scrollDismissesKeyboard(.immediately)
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: "Search categories and nominees"
+        )
+    }
+
+    private func showCompetitions() {
+        NotificationCenter.default.post(name: .switchToCompetitionsTab, object: nil)
     }
 
     private func loadData() async {
@@ -186,91 +220,6 @@ struct CeremonyDetailView: View {
                 // Handle silently
             }
         }
-    }
-}
-
-struct BrowseCategoryRow: View {
-    let category: Category
-    let vote: Vote?
-
-    private var votedNominee: Nominee? {
-        guard let vote else { return nil }
-        return category.nominees.first { $0.id == vote.nomineeId }
-    }
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(category.name)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-
-                if let votedNominee {
-                    HStack(spacing: 4) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(.blue)
-                        Text("Your pick: \(votedNominee.title)")
-                            .foregroundStyle(.blue)
-                    }
-                    .font(.caption)
-
-                    if let subtitle = votedNominee.subtitle {
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 20)
-                    }
-                } else {
-                    Text("\(category.nominees.count) nominees")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let winner = category.winner {
-                    HStack(spacing: 4) {
-                        Image(systemName: "trophy.fill")
-                            .foregroundStyle(.yellow)
-                        Text("Winner: \(winner.title)")
-                            .foregroundStyle(.green)
-                    }
-                    .font(.caption)
-                }
-            }
-
-            Spacer()
-
-            HStack(spacing: 8) {
-                if category.isVotingLocked {
-                    Image(systemName: "lock.fill")
-                        .foregroundStyle(.orange)
-                        .font(.caption)
-                }
-
-                if category.hasWinner {
-                    Image(systemName: "trophy.fill")
-                        .foregroundStyle(.yellow)
-                        .font(.caption)
-                }
-
-                // Vote status indicator
-                if vote != nil {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                } else if category.isVotingLocked {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.gray)
-                } else {
-                    Image(systemName: "circle")
-                        .foregroundStyle(.gray)
-                }
-
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-            }
-        }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
     }
 }
 

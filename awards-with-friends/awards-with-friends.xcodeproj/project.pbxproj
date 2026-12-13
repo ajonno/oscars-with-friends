@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EFCA70022F1CE00000BBBBBB /* CategoryListState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFCA70012F1CE00000BBBBBB /* CategoryListState.swift */; };
+		EFCA70042F1CE00000BBBBBB /* CategoryListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFCA70032F1CE00000BBBBBB /* CategoryListViews.swift */; };
 		EFD0A1102F1BE00000AAAAAA /* BestPictureCategoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A10F2F1BE00000AAAAAA /* BestPictureCategoryTests.swift */; };
 		EFD0A10E2F1BE00000AAAAAA /* BestPictureCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A10D2F1BE00000AAAAAA /* BestPictureCategory.swift */; };
 		EFD0A10C2F1BE00000AAAAAA /* NomineeImageURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */; };
@@ -91,6 +93,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		EFCA70012F1CE00000BBBBBB /* CategoryListState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryListState.swift; sourceTree = "<group>"; };
+		EFCA70032F1CE00000BBBBBB /* CategoryListViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryListViews.swift; sourceTree = "<group>"; };
 		EFD0A10F2F1BE00000AAAAAA /* BestPictureCategoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestPictureCategoryTests.swift; sourceTree = "<group>"; };
 		EFD0A10D2F1BE00000AAAAAA /* BestPictureCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestPictureCategory.swift; sourceTree = "<group>"; };
 		EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineeImageURLTests.swift; sourceTree = "<group>"; };
@@ -350,6 +354,8 @@
 			children = (
 				EFEEBD452F0683060072649D /* CeremoniesListView.swift */,
 				EFEEBD462F0683060072649D /* CeremonyDetailView.swift */,
+				EFCA70012F1CE00000BBBBBB /* CategoryListState.swift */,
+				EFCA70032F1CE00000BBBBBB /* CategoryListViews.swift */,
 			);
 			path = Ceremonies;
 			sourceTree = "<group>";
@@ -494,6 +500,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				EFA2B0012F12B00000222222 /* AppUpdateService.swift in Sources */,
+				EFCA70022F1CE00000BBBBBB /* CategoryListState.swift in Sources */,
+				EFCA70042F1CE00000BBBBBB /* CategoryListViews.swift in Sources */,
 				EFC5D0022F16E00000555555 /* AppVersionGate.swift in Sources */,
 				EFC5D0042F16E00000555555 /* AppVersionGateView.swift in Sources */,
 				EFD7E0062F17E00000666666 /* NotificationPromptView.swift in Sources */,
