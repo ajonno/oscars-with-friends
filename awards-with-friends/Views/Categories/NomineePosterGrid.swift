@@ -11,7 +11,7 @@ enum NomineePlayButtonPlacement {
 
 /// Sizes for the nominee poster grid.
 /// Android (`feature/nominee-poster-grid`, 506da11) copies the pick border and badge sizes
-/// (4 dp, 28 dp, 6 dp inset) and `NomineePosterColors`; its column width, spacing and corner
+/// (6 dp, 28 dp, 6 dp inset) and `NomineePosterColors`; its column width, spacing and corner
 /// radius follow Material defaults (140 dp columns, 12 / 16 dp spacing, 10 dp corners).
 /// The tap rules, including asking to remove a submitted pick, are on `NomineePick` in NomineePosterCellState.swift.
 enum NomineePosterMetrics {
@@ -22,7 +22,7 @@ enum NomineePosterMetrics {
     static let badgeGlyphSize: CGFloat = 12
     static let badgeRingWidth: CGFloat = 1.5
     static let badgeInset: CGFloat = 6
-    static let selectedBorderWidth: CGFloat = 4
+    static let selectedBorderWidth: CGFloat = 6   // thick, so the pick stands out at a glance
     static let selectedBadgeDiameter: CGFloat = 28
     static let selectedBadgeGlyphSize: CGFloat = 14
     static let playDiameter: CGFloat = 36
