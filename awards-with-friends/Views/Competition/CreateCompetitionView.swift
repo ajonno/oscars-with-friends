@@ -29,11 +29,17 @@ struct CreateCompetitionView: View {
 
     private func loadCeremonies() async {
         do {
-            ceremonies = try await FirestoreService.shared.ceremoniesList()
-            // Default to first ceremony
-            if selectedCeremonyId == nil, let first = ceremonies.first {
-                selectedCeremonyId = first.id
-            }
+            let all = try await FirestoreService.shared.ceremoniesList()
+            // Hidden ceremonies are for testing and completed ones are over, so neither is offered.
+            ceremonies = CeremonyVisibility.offered(
+                all,
+                isHidden: { CeremonyVisibility.isHidden($0.hidden) },
+                isCompleted: { CeremonyVisibility.isCompleted($0.status) }
+            )
+            selectedCeremonyId = CeremonyVisibility.selection(
+                current: selectedCeremonyId,
+                offered: ceremonies.compactMap(\.id)
+            )
         } catch {
             self.error = "Failed to load ceremonies"
         }

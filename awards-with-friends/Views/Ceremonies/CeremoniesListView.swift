@@ -30,13 +30,17 @@ struct CeremoniesListView: View {
         )
     }
 
+    /// One pill per event among the visible ceremonies, so an event with only hidden ceremonies gets none.
     private var eventNames: [String] {
-        let names = Set(ceremonies.map { $0.eventDisplayName })
-        return Array(names).sorted()
+        CeremonyVisibility.eventNames(
+            ceremonies,
+            isHidden: { CeremonyVisibility.isHidden($0.hidden) },
+            eventName: { $0.eventDisplayName }
+        )
     }
 
     private var filteredCeremonies: [Ceremony] {
-        let visibleCeremonies = ceremonies.filter { $0.hidden != true }
+        let visibleCeremonies = CeremonyVisibility.visible(ceremonies) { CeremonyVisibility.isHidden($0.hidden) }
         guard let selectedEvent else { return visibleCeremonies }
         return visibleCeremonies.filter { $0.eventDisplayName == selectedEvent }
     }
