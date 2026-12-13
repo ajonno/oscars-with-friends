@@ -37,9 +37,12 @@ nonisolated struct NomineePosterCellState: Equatable {
     let hasTrailer: Bool
     /// Whether this nominee is the pick already submitted for the category.
     let isSavedPick: Bool
+    /// Whether the grid draws some nominee as the pick (`NomineePick.showsPick`). The other tiles fade then.
+    let gridShowsPick: Bool
 
-    init(nominee: Nominee, isSelected: Bool, isWinner: Bool, isLocked: Bool, isSavedPick: Bool = false) {
+    init(nominee: Nominee, isSelected: Bool, isWinner: Bool, isLocked: Bool, isSavedPick: Bool = false, gridShowsPick: Bool = false) {
         self.isSavedPick = isSavedPick
+        self.gridShowsPick = gridShowsPick
         let subtitleText = nominee.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.subtitle = subtitleText.isEmpty ? nil : subtitleText
 
@@ -91,6 +94,17 @@ nonisolated struct NomineePosterCellState: Equatable {
             return .selected
         }
         return .none
+    }
+
+    /// True when the pick is drawn as a green card around the whole tile: picked, and not the winner.
+    var showsPickCard: Bool {
+        return border == .selected
+    }
+
+    /// True when the tile is faded: the grid shows a pick and this nominee is neither the pick nor
+    /// a winner. Only the photo fades and the title turns grey; the tile can still be tapped.
+    var isDimmed: Bool {
+        return gridShowsPick && !showsSelection && !showsWinner
     }
 
     /// The spoken label for the cell, built from the title, subtitle and winner state.
@@ -183,6 +197,16 @@ nonisolated enum NomineePick {
     /// Matches Android's `PickTapEffect.REMOVE_SUBMITTED`.
     static func tapRemovesSubmittedPick(tappedId: String, current: String?, saved: String?) -> Bool {
         return saved != nil && tappedId == saved && current == saved
+    }
+
+    /// Whether the grid draws a pick: the displayed pick (`displayed(...)`) is one of the category's
+    /// nominees. A stale id, such as a nominee since removed, fades nothing.
+    /// Matches Android's `NomineeTileFade.gridShowsPick`.
+    static func showsPick(displayed: String?, nomineeIds: [String]) -> Bool {
+        guard let displayed else {
+            return false
+        }
+        return nomineeIds.contains(displayed)
     }
 
     /// Whether a tap on a card may change the pick: voting is open and no vote is being saved.

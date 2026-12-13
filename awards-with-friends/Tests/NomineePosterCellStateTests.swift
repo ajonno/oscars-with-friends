@@ -422,4 +422,117 @@ final class NomineePosterCellStateTests: XCTestCase {
         XCTAssertEqual(NomineePick.displayed(selected: "b", saved: "b", hasWinner: false, canVote: true), "b")
         XCTAssertNil(NomineePick.displayed(selected: nil, saved: nil, hasWinner: false, canVote: true))
     }
+
+    // MARK: - Pick card and fading
+
+    private func fadeNominee(_ id: String) -> Nominee {
+        Nominee(id: id, title: "Nominee " + id, subtitle: nil, imageUrl: "https://image.tmdb.org/t/p/w200/abc.jpg", tmdbId: nil, trailerYouTubeId: nil)
+    }
+
+    /// Runs the grid's pick pipeline over nominees "a", "b" and "c". Returns the ids that show the pick card and the ids that fade.
+    private func fadeResult(
+        selected: String?,
+        saved: String?,
+        hasWinner: Bool,
+        canVote: Bool,
+        winnerId: String? = nil
+    ) -> (card: Set<String>, dimmed: Set<String>) {
+        let ids = ["a", "b", "c"]
+        let displayed = NomineePick.displayed(selected: selected, saved: saved, hasWinner: hasWinner, canVote: canVote)
+        let showsPick = NomineePick.showsPick(displayed: displayed, nomineeIds: ids)
+        var card = Set<String>()
+        var dimmed = Set<String>()
+        for id in ids {
+            let state = NomineePosterCellState(
+                nominee: fadeNominee(id),
+                isSelected: displayed == id,
+                isWinner: id == winnerId,
+                isLocked: !canVote,
+                gridShowsPick: showsPick
+            )
+            if state.showsPickCard {
+                card.insert(id)
+            }
+            if state.isDimmed {
+                dimmed.insert(id)
+            }
+        }
+        return (card, dimmed)
+    }
+
+    func testShowsPickIsFalseWithoutADisplayedPick() {
+        XCTAssertFalse(NomineePick.showsPick(displayed: nil, nomineeIds: ["a", "b"]))
+        XCTAssertFalse(NomineePick.showsPick(displayed: nil, nomineeIds: []))
+    }
+
+    func testShowsPickIsFalseForAnIdNotInTheGrid() {
+        XCTAssertFalse(NomineePick.showsPick(displayed: "zzz", nomineeIds: ["a", "b"]))
+        XCTAssertFalse(NomineePick.showsPick(displayed: "a", nomineeIds: []))
+    }
+
+    func testShowsPickIsTrueForANomineeInTheGrid() {
+        XCTAssertTrue(NomineePick.showsPick(displayed: "b", nomineeIds: ["a", "b", "c"]))
+    }
+
+    func testPickCardAndDimmingTable() {
+        // (name, isSelected, isWinner, isLocked, gridShowsPick) -> (showsPickCard, isDimmed)
+        let cases: [(name: String, isSelected: Bool, isWinner: Bool, isLocked: Bool, gridShowsPick: Bool, showsPickCard: Bool, isDimmed: Bool)] = [
+            ("no pick shown", false, false, false, false, false, false),
+            ("open, this is the pick", true, false, false, true, true, false),
+            ("open, another nominee is the pick", false, false, false, true, false, true),
+            ("locked, this is the submitted pick", true, false, true, true, true, false),
+            ("locked, another nominee is the submitted pick", false, false, true, true, false, true),
+            ("winner announced, winner tile", false, true, true, false, false, false),
+            ("winner announced, other tile", false, false, true, false, false, false),
+            ("winner tile while a pick is shown", false, true, false, true, false, false),
+            ("pick that is also the winner", true, true, false, true, false, false),
+        ]
+        for c in cases {
+            let state = NomineePosterCellState(
+                nominee: makeNominee(),
+                isSelected: c.isSelected,
+                isWinner: c.isWinner,
+                isLocked: c.isLocked,
+                gridShowsPick: c.gridShowsPick
+            )
+            XCTAssertEqual(state.showsPickCard, c.showsPickCard, "showsPickCard: \(c.name)")
+            XCTAssertEqual(state.isDimmed, c.isDimmed, "isDimmed: \(c.name)")
+        }
+    }
+
+    func testGridShowsPickDefaultsToFalse() {
+        let state = NomineePosterCellState(nominee: makeNominee(), isSelected: false, isWinner: false, isLocked: false)
+        XCTAssertFalse(state.gridShowsPick)
+        XCTAssertFalse(state.isDimmed)
+    }
+
+    func testPipelineOpenWithAPickFadesTheOthers() {
+        let result = fadeResult(selected: "b", saved: nil, hasWinner: false, canVote: true)
+        XCTAssertEqual(result.card, ["b"])
+        XCTAssertEqual(result.dimmed, ["a", "c"])
+    }
+
+    func testPipelineNotInACompetitionFadesNothing() {
+        let result = fadeResult(selected: nil, saved: nil, hasWinner: false, canVote: false)
+        XCTAssertEqual(result.card, [])
+        XCTAssertEqual(result.dimmed, [])
+    }
+
+    func testPipelineLockedShowsTheSubmittedPickNotTheDraft() {
+        let result = fadeResult(selected: "c", saved: "b", hasWinner: false, canVote: false)
+        XCTAssertEqual(result.card, ["b"])
+        XCTAssertEqual(result.dimmed, ["a", "c"])
+    }
+
+    func testPipelineWinnerAnnouncedFadesNothing() {
+        let result = fadeResult(selected: "b", saved: "b", hasWinner: true, canVote: false, winnerId: "a")
+        XCTAssertEqual(result.card, [])
+        XCTAssertEqual(result.dimmed, [])
+    }
+
+    func testPipelineStalePickFadesNothing() {
+        let result = fadeResult(selected: "zzz", saved: nil, hasWinner: false, canVote: true)
+        XCTAssertEqual(result.card, [])
+        XCTAssertEqual(result.dimmed, [])
+    }
 }
