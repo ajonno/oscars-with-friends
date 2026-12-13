@@ -535,4 +535,150 @@ final class NomineePosterCellStateTests: XCTestCase {
         XCTAssertEqual(result.card, [])
         XCTAssertEqual(result.dimmed, [])
     }
+
+    // MARK: - Removing a submitted pick
+
+    func testRemovingOverlayTable() {
+        // (name, isSelected, isWinner, isRemoving) -> showsRemovingOverlay
+        let cases: [(name: String, isSelected: Bool, isWinner: Bool, isRemoving: Bool, expected: Bool)] = [
+            ("picked, removing", true, false, true, true),
+            ("picked, not removing", true, false, false, false),
+            ("other tile, removing", false, false, true, false),
+            ("winner tile, removing", false, true, true, false),
+            ("picked winner, removing", true, true, true, false),
+        ]
+        for c in cases {
+            let state = NomineePosterCellState(
+                nominee: makeNominee(),
+                isSelected: c.isSelected,
+                isWinner: c.isWinner,
+                isLocked: false,
+                isRemoving: c.isRemoving
+            )
+            XCTAssertEqual(state.showsRemovingOverlay, c.expected, "showsRemovingOverlay: \(c.name)")
+        }
+    }
+
+    func testRemovingTileShowsRemovingSubtitle() {
+        let state = NomineePosterCellState(
+            nominee: makeNominee(subtitle: "Digger"),
+            isSelected: true,
+            isWinner: false,
+            isLocked: false,
+            isRemoving: true
+        )
+        XCTAssertEqual(state.displayedSubtitle, "Removing your pick")
+        XCTAssertEqual(state.removingAccessibilityValue, "Removing your pick")
+    }
+
+    func testRemovingTileWithoutSubtitleStillSaysRemoving() {
+        let state = NomineePosterCellState(
+            nominee: makeNominee(subtitle: nil),
+            isSelected: true,
+            isWinner: false,
+            isLocked: false,
+            isRemoving: true
+        )
+        XCTAssertEqual(state.displayedSubtitle, "Removing your pick")
+    }
+
+    func testNotRemovingKeepsTheSubtitle() {
+        let picked = NomineePosterCellState(
+            nominee: makeNominee(subtitle: "Digger"),
+            isSelected: true,
+            isWinner: false,
+            isLocked: false
+        )
+        XCTAssertEqual(picked.displayedSubtitle, "Digger")
+        XCTAssertNil(picked.removingAccessibilityValue)
+
+        let unpicked = NomineePosterCellState(
+            nominee: makeNominee(subtitle: "Artificial"),
+            isSelected: false,
+            isWinner: false,
+            isLocked: false,
+            isRemoving: true
+        )
+        XCTAssertEqual(unpicked.displayedSubtitle, "Artificial")
+    }
+
+    func testPlayButtonHidesOnlyOnTheRemovingTile() {
+        let removing = NomineePosterCellState(
+            nominee: makeNominee(trailer: "abc"),
+            isSelected: true,
+            isWinner: false,
+            isLocked: false,
+            isRemoving: true
+        )
+        XCTAssertFalse(removing.showsPlayButton)
+
+        let picked = NomineePosterCellState(
+            nominee: makeNominee(trailer: "abc"),
+            isSelected: true,
+            isWinner: false,
+            isLocked: false
+        )
+        XCTAssertTrue(picked.showsPlayButton)
+
+        let unpicked = NomineePosterCellState(
+            nominee: makeNominee(trailer: "abc"),
+            isSelected: false,
+            isWinner: false,
+            isLocked: false,
+            isRemoving: true
+        )
+        XCTAssertTrue(unpicked.showsPlayButton)
+    }
+
+    func testIsRemovingDefaultsToFalse() {
+        let state = makeState(makeNominee(), selected: true)
+        XCTAssertFalse(state.isRemoving)
+        XCTAssertFalse(state.showsRemovingOverlay)
+    }
+
+    func testSubmitButtonContent() {
+        // (isVoting, isRemoving, hasSubmittedVote) -> button content
+        let cases: [(isVoting: Bool, isRemoving: Bool, hasSubmittedVote: Bool, expected: PickSubmitButtonContent)] = [
+            (false, false, false, .text("Submit Prediction")),
+            (false, false, true, .text("Update Prediction")),
+            (true, false, true, .spinner(label: nil)),
+            (true, true, true, .spinner(label: "Removing your pick…")),
+            (false, true, true, .spinner(label: "Removing your pick…")),
+        ]
+        for c in cases {
+            let content = PickSheet.submitButton(
+                isVoting: c.isVoting,
+                isRemoving: c.isRemoving,
+                hasSubmittedVote: c.hasSubmittedVote
+            )
+            XCTAssertEqual(
+                content,
+                c.expected,
+                "submitButton(isVoting: \(c.isVoting), isRemoving: \(c.isRemoving), hasSubmittedVote: \(c.hasSubmittedVote))"
+            )
+        }
+    }
+
+    func testPickRemovedNoticeShowsUntilANewPick() {
+        XCTAssertTrue(PickSheet.showsPickRemovedNotice(justRemoved: true, selectedId: nil))
+        XCTAssertFalse(PickSheet.showsPickRemovedNotice(justRemoved: true, selectedId: "n2"))
+        XCTAssertFalse(PickSheet.showsPickRemovedNotice(justRemoved: false, selectedId: nil))
+        XCTAssertFalse(PickSheet.showsPickRemovedNotice(justRemoved: false, selectedId: "n2"))
+    }
+
+    func testStaleRemovedVoteIsIgnored() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        let later = Date(timeIntervalSince1970: 2_000)
+        XCTAssertTrue(PickSheet.isStaleRemovedVote(votedAt: t, removedVotedAt: t))
+        XCTAssertFalse(PickSheet.isStaleRemovedVote(votedAt: later, removedVotedAt: t))
+        XCTAssertFalse(PickSheet.isStaleRemovedVote(votedAt: nil, removedVotedAt: t))
+        XCTAssertFalse(PickSheet.isStaleRemovedVote(votedAt: t, removedVotedAt: nil))
+        XCTAssertFalse(PickSheet.isStaleRemovedVote(votedAt: nil, removedVotedAt: nil))
+    }
+
+    func testRemovalWordingMatchesAndroid() {
+        XCTAssertEqual(PickRemovalText.removingSubtitle, "Removing your pick")
+        XCTAssertEqual(PickRemovalText.removingButton, "Removing your pick…")
+        XCTAssertEqual(PickRemovalText.removedNotice, "Pick removed. You can choose another nominee.")
+    }
 }

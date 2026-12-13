@@ -43,6 +43,10 @@ enum NomineePosterMetrics {
     static let pickCardBorderWidth: CGFloat = 3
     /// Opacity of a faded tile's photo (`NomineePosterCellState.isDimmed`).
     static let dimmedPosterOpacity: Double = 0.4
+    /// Opacity of the photo whose pick is being removed, under the spinner.
+    static let removingPosterOpacity: Double = 0.55
+    /// Opacity of the pick card's green borders while the pick is being removed.
+    static let removingBorderOpacity: Double = 0.5
 }
 
 /// Colours for the nominee poster grid. Android copies these values.
@@ -83,6 +87,10 @@ enum NomineePosterColors {
     static let playFill = Color.black.opacity(0.55)
     static let playRing = Color.white.opacity(0.9)
     static let placeholderFill = Color.gray.opacity(0.2)
+    /// The spinner shown while a pick is being removed: white on 60% black, at least 5.7:1 even
+    /// over a white photo.
+    static let removingSpinnerFill = Color.black.opacity(0.6)
+    static let removingSpinnerTint = Color.white
 }
 
 /// One nominee tile in the poster grid: poster, title, optional subtitle and an optional trailer button.
@@ -116,6 +124,7 @@ struct NomineePosterCell: View {
             .accessibilityLabel(state.cardAccessibilityLabel)
             .accessibilityAddTraits(state.showsSelection ? .isSelected : [])
             .accessibilityHint(state.cardAccessibilityHint ?? "")
+            .accessibilityValue(state.removingAccessibilityValue ?? "")
         case .playTrailer:
             Button(action: onPlayTrailer) {
                 card
@@ -142,7 +151,7 @@ struct NomineePosterCell: View {
                     .foregroundStyle(titleColor)
                     .lineLimit(titleLineLimit)
                     .multilineTextAlignment(.leading)
-                if let subtitle = state.subtitle {
+                if let subtitle = state.displayedSubtitle {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(subtitleStyle)
@@ -158,13 +167,14 @@ struct NomineePosterCell: View {
                 pickCardShape
                     .fill(NomineePosterColors.pickCardFill)
                     .overlay(
-                        pickCardShape.strokeBorder(NomineePosterColors.selected, lineWidth: NomineePosterMetrics.pickCardBorderWidth)
+                        pickCardShape.strokeBorder(pickBorderColor, lineWidth: NomineePosterMetrics.pickCardBorderWidth)
                     )
             }
         }
         .contentShape(Rectangle())
         .animation(.easeInOut(duration: 0.2), value: state.showsPickCard)
         .animation(.easeInOut(duration: 0.2), value: state.isDimmed)
+        .animation(.easeInOut(duration: 0.2), value: state.showsRemovingOverlay)
     }
 
     /// Green on the pick card, grey on a faded tile, otherwise the normal text colour.
@@ -187,6 +197,33 @@ struct NomineePosterCell: View {
         RoundedRectangle(cornerRadius: NomineePosterMetrics.pickCardCornerRadius, style: .continuous)
     }
 
+    /// The pick card's green, faded while the pick is being removed.
+    private var pickBorderColor: Color {
+        state.showsRemovingOverlay
+            ? NomineePosterColors.selected.opacity(NomineePosterMetrics.removingBorderOpacity)
+            : NomineePosterColors.selected
+    }
+
+    private var posterOpacity: Double {
+        if state.isDimmed {
+            return NomineePosterMetrics.dimmedPosterOpacity
+        }
+        if state.showsRemovingOverlay {
+            return NomineePosterMetrics.removingPosterOpacity
+        }
+        return 1
+    }
+
+    /// A spinner over the photo while the pick is being removed. Hidden from VoiceOver: the
+    /// card's value already says "Removing your pick".
+    private var removingSpinner: some View {
+        ProgressView()
+            .tint(NomineePosterColors.removingSpinnerTint)
+            .padding(14)
+            .background(Circle().fill(NomineePosterColors.removingSpinnerFill))
+            .accessibilityHidden(true)
+    }
+
     private var titleLineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 4 : 2 }
 
     private var subtitleLineLimit: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 2 }
@@ -201,9 +238,14 @@ struct NomineePosterCell: View {
             .background(NomineePosterColors.placeholderFill)
             .overlay { posterImage }
             .clipShape(posterShape)
-            .opacity(state.isDimmed ? NomineePosterMetrics.dimmedPosterOpacity : 1)
+            .opacity(posterOpacity)
             .contentShape(posterShape)
             .overlay { borderOverlay }
+            .overlay {
+                if state.showsRemovingOverlay {
+                    removingSpinner
+                }
+            }
             .overlay(alignment: .topLeading) {
                 if state.showsSelection {
                     badge(
@@ -250,7 +292,7 @@ struct NomineePosterCell: View {
         case .none:
             EmptyView()
         case .selected:
-            posterShape.strokeBorder(NomineePosterColors.selected, lineWidth: NomineePosterMetrics.selectedBorderWidth)
+            posterShape.strokeBorder(pickBorderColor, lineWidth: NomineePosterMetrics.selectedBorderWidth)
         case .winner:
             posterShape.strokeBorder(NomineePosterColors.winnerGold, lineWidth: NomineePosterMetrics.borderWidth)
         }
@@ -332,6 +374,8 @@ struct NomineePosterGrid: View {
     let onSelect: (Nominee) -> Void
     let onPlayTrailer: (Nominee) -> Void
     var playButtonPlacement: NomineePlayButtonPlacement = .corner
+    /// Whether the submitted pick is being removed: its tile shows a spinner.
+    var isRemoving: Bool = false
 
     private let columns = [
         GridItem(
@@ -363,7 +407,8 @@ struct NomineePosterGrid: View {
             isWinner: isWinner(nomineeId),
             isLocked: isLocked,
             isSavedPick: savedNomineeId == nomineeId,
-            gridShowsPick: gridShowsPick
+            gridShowsPick: gridShowsPick,
+            isRemoving: isRemoving
         )
     }
 }

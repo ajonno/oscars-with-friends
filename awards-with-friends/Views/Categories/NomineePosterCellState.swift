@@ -39,10 +39,13 @@ nonisolated struct NomineePosterCellState: Equatable {
     let isSavedPick: Bool
     /// Whether the grid draws some nominee as the pick (`NomineePick.showsPick`). The other tiles fade then.
     let gridShowsPick: Bool
+    /// Whether the submitted pick is being removed (the sheet's removal is in progress).
+    let isRemoving: Bool
 
-    init(nominee: Nominee, isSelected: Bool, isWinner: Bool, isLocked: Bool, isSavedPick: Bool = false, gridShowsPick: Bool = false) {
+    init(nominee: Nominee, isSelected: Bool, isWinner: Bool, isLocked: Bool, isSavedPick: Bool = false, gridShowsPick: Bool = false, isRemoving: Bool = false) {
         self.isSavedPick = isSavedPick
         self.gridShowsPick = gridShowsPick
+        self.isRemoving = isRemoving
         let subtitleText = nominee.subtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.subtitle = subtitleText.isEmpty ? nil : subtitleText
 
@@ -80,9 +83,10 @@ nonisolated struct NomineePosterCellState: Equatable {
         return isWinner
     }
 
-    /// True when the play button should show, whether or not voting is locked.
+    /// True when the play button should show, whether or not voting is locked. Hidden on the tile
+    /// whose pick is being removed, where the spinner sits.
     var showsPlayButton: Bool {
-        return hasTrailer
+        return hasTrailer && !showsRemovingOverlay
     }
 
     /// The border for the photo, where a winner takes precedence over a selection.
@@ -105,6 +109,21 @@ nonisolated struct NomineePosterCellState: Equatable {
     /// a winner. Only the photo fades and the title turns grey; the tile can still be tapped.
     var isDimmed: Bool {
         return gridShowsPick && !showsSelection && !showsWinner
+    }
+
+    /// True when this tile's pick is being removed: it shows a spinner over the photo.
+    var showsRemovingOverlay: Bool {
+        return isRemoving && showsPickCard
+    }
+
+    /// The subtitle to draw: "Removing your pick" while the pick is being removed, otherwise the nominee's subtitle.
+    var displayedSubtitle: String? {
+        return showsRemovingOverlay ? PickRemovalText.removingSubtitle : subtitle
+    }
+
+    /// The spoken value while the pick is being removed, or nil.
+    var removingAccessibilityValue: String? {
+        return showsRemovingOverlay ? PickRemovalText.removingSubtitle : nil
     }
 
     /// The spoken label for the cell, built from the title, subtitle and winner state.
@@ -228,5 +247,52 @@ nonisolated enum NomineePick {
             return saved
         }
         return selected
+    }
+}
+
+/// Wording for removing a submitted pick. Android's `PickRemovalText` uses the same text.
+nonisolated enum PickRemovalText {
+    /// The subtitle and spoken value of the tile being removed, and the announcement when removal starts.
+    static let removingSubtitle = "Removing your pick"
+    /// The sheet's bottom button while the pick is being removed.
+    static let removingButton = "Removing your pick…"
+    /// The notice (and announcement) once the pick is gone. The sheet stays open.
+    static let removedNotice = "Pick removed. You can choose another nominee."
+}
+
+/// What the sheet's bottom button shows.
+nonisolated enum PickSubmitButtonContent: Equatable {
+    /// A spinner, with a label beside it when there is one.
+    case spinner(label: String?)
+    /// The button's normal text.
+    case text(String)
+}
+
+/// Rules for the category sheet around saving and removing a pick. Matches Android's `PickSheet`.
+nonisolated enum PickSheet {
+    /// The bottom button: "Removing your pick…" with a spinner while removing, a spinner alone while
+    /// saving, otherwise "Update Prediction" or "Submit Prediction".
+    static func submitButton(isVoting: Bool, isRemoving: Bool, hasSubmittedVote: Bool) -> PickSubmitButtonContent {
+        if isRemoving {
+            return .spinner(label: PickRemovalText.removingButton)
+        }
+        if isVoting {
+            return .spinner(label: nil)
+        }
+        return .text(hasSubmittedVote ? "Update Prediction" : "Submit Prediction")
+    }
+
+    /// The "Pick removed" notice shows after a removal until the user picks another nominee.
+    static func showsPickRemovedNotice(justRemoved: Bool, selectedId: String?) -> Bool {
+        return justRemoved && selectedId == nil
+    }
+
+    /// Whether a vote from the listener is a stale copy of the pick just removed (the same vote
+    /// time), which must not bring the removed pick back while the sheet stays open.
+    static func isStaleRemovedVote(votedAt: Date?, removedVotedAt: Date?) -> Bool {
+        guard let votedAt, let removedVotedAt else {
+            return false
+        }
+        return votedAt == removedVotedAt
     }
 }

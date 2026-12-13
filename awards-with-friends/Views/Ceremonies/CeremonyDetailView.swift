@@ -1,5 +1,6 @@
 import SwiftUI
 import Kingfisher
+import FirebaseCore
 
 extension String: @retroactive Identifiable {
     public var id: String { self }
@@ -236,7 +237,13 @@ struct CategoryViewSheet: View {
     @State private var selectedNomineeId: String?
     @State private var isVoting = false
     @State private var error: String?
-    @State private var showVoteSuccess = false
+    /// Bumped on each confirmed save or removal, to play the success haptic. A counter, not a Bool,
+    /// because the sheet now stays open after a removal and may save again.
+    @State private var successFeedbackCount = 0
+    /// True once a removal has finished in this sheet; the "Pick removed" notice shows until a new pick.
+    @State private var justRemovedPick = false
+    /// The time of the vote being removed, so a stale listener update can't bring it back.
+    @State private var removedVotedAt: Date?
     @State private var pendingNomineeId: String?  // The nominee we're waiting to confirm
     @State private var trailerYouTubeId: String?
     @State private var showDiscardAlert = false
@@ -331,6 +338,20 @@ struct CategoryViewSheet: View {
                     }
                 }
 
+                // Pick removed: the sheet stays open so the user can choose again.
+                if PickSheet.showsPickRemovedNotice(justRemoved: justRemovedPick, selectedId: selectedNomineeId) {
+                    Section {
+                        Label {
+                            Text(PickRemovalText.removedNotice)
+                                .foregroundStyle(.primary)
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(NomineePosterColors.selected)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+
                 // Nominees Section
                 Section {
                     if category.nominees.isEmpty {
@@ -371,7 +392,8 @@ struct CategoryViewSheet: View {
                                 trailerYouTubeId = nominee.trailerYouTubeId?
                                     .trimmingCharacters(in: .whitespacesAndNewlines)
                             },
-                            playButtonPlacement: BestPictureCategory.matches(categoryName: category.name) ? .center : .corner
+                            playButtonPlacement: BestPictureCategory.matches(categoryName: category.name) ? .center : .corner,
+                            isRemoving: pendingRemoval
                         )
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                         .listRowBackground(Color.clear)
@@ -392,33 +414,54 @@ struct CategoryViewSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if canVote {
-                    Button {
-                        Task {
-                            await castVote()
-                        }
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if isVoting {
+                    let content = PickSheet.submitButton(isVoting: isVoting, isRemoving: pendingRemoval, hasSubmittedVote: currentVote != nil)
+                    Group {
+                        if case .spinner(let label?) = content {
+                            // While the pick is removed this is a status, not a button: a disabled
+                            // button's label is dimmed below 4.5:1, and there is nothing to tap.
+                            HStack(spacing: 10) {
                                 ProgressView()
-                                    .tint(.white)
-                            } else {
-                                Text(currentVote != nil ? "Update Prediction" : "Submit Prediction")
+                                    .tint(Color.primary)
+                                Text(label)
                                     .fontWeight(.semibold)
+                                    .multilineTextAlignment(.center)
                             }
-                            Spacer()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(Color.gray.opacity(0.4))
+                            .foregroundStyle(Color.primary)
+                            .cornerRadius(12)
+                            .accessibilityElement(children: .combine)
+                        } else {
+                            Button {
+                                Task {
+                                    await castVote()
+                                }
+                            } label: {
+                                HStack {
+                                    Spacer()
+                                    if case .text(let text) = content {
+                                        Text(text)
+                                            .fontWeight(.semibold)
+                                    } else {
+                                        ProgressView()
+                                            .tint(.white)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.vertical, 14)
+                                .background(
+                                    hasChanges && !isVoting
+                                        ? Color.blue
+                                        : Color.gray.opacity(0.4)
+                                )
+                                .foregroundStyle(.white)
+                                .cornerRadius(12)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!hasChanges || isVoting)
                         }
-                        .padding(.vertical, 14)
-                        .background(
-                            hasChanges && !isVoting
-                                ? Color.blue
-                                : Color.gray.opacity(0.4)
-                        )
-                        .foregroundStyle(.white)
-                        .cornerRadius(12)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!hasChanges || isVoting)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .background(.bar)
@@ -474,14 +517,19 @@ struct CategoryViewSheet: View {
                     categoryId: categoryId,
                     event: category.event
                 ) {
+                    // A stale copy of the vote being removed must not bring the pick back, whether
+                    // the removal is still running or has finished (the sheet stays open).
+                    if PickSheet.isStaleRemovedVote(votedAt: vote?.votedAt.dateValue(), removedVotedAt: removedVotedAt) {
+                        continue
+                    }
+                    if vote == nil {
+                        removedVotedAt = nil
+                    }
                     currentVote = vote
-                    // While a removal is pending, keep the selection until the vote is gone, so an
-                    // update that still carries the old vote can't bring the pick back as a draft.
+                    // While a removal is pending, keep the selection until the vote is gone.
                     if pendingRemoval {
                         if vote == nil {
                             finishRemoval()
-                            try? await Task.sleep(for: .milliseconds(200))
-                            dismiss()
                         }
                         continue
                     }
@@ -492,7 +540,7 @@ struct CategoryViewSheet: View {
                     // Check if we were waiting for this vote to be confirmed
                     if let pending = pendingNomineeId, let confirmedVote = vote, confirmedVote.nomineeId == pending {
                         // Vote confirmed! Notify parent and dismiss the sheet
-                        showVoteSuccess = true
+                        successFeedbackCount += 1
                         pendingNomineeId = nil
                         isVoting = false
                         onVoteConfirmed?(confirmedVote)
@@ -504,7 +552,7 @@ struct CategoryViewSheet: View {
                 // Handle silently
             }
         }
-        .sensoryFeedback(.success, trigger: showVoteSuccess)
+        .sensoryFeedback(.success, trigger: successFeedbackCount)
         .sheet(item: desktopTrailerBinding) { youtubeId in
             TrailerPlayerView(
                 youTubeId: youtubeId,
@@ -517,42 +565,49 @@ struct CategoryViewSheet: View {
     }
 
     /// Asks the backend to remove the submitted pick, then waits for the listener to see it gone.
+    /// The sheet stays open afterwards, so the user can pick again.
     private func removeVote() async {
         guard let categoryId = category.id, currentVote != nil else { return }
 
         isVoting = true
         error = nil
         pendingRemoval = true
+        justRemovedPick = false
+        removedVotedAt = currentVote?.votedAt.dateValue()
+        AccessibilityNotification.Announcement(PickRemovalText.removingSubtitle).post()
 
         do {
             try await CloudFunctionsService.shared.removeCeremonyVote(
                 ceremonyYear: ceremonyYear,
                 categoryId: categoryId
             )
-            // The .task listener dismisses once the vote is gone; dismiss anyway after 5 seconds,
-            // since the cloud function succeeded.
+            // The .task listener finishes the removal once the vote is gone; finish anyway after
+            // 5 seconds, since the cloud function succeeded.
             Task {
                 try? await Task.sleep(for: .seconds(5))
                 if pendingRemoval {
                     finishRemoval()
-                    dismiss()
                 }
             }
         } catch {
             self.error = error.localizedDescription
             pendingRemoval = false
             isVoting = false
+            removedVotedAt = nil
         }
     }
 
-    /// Clears the pick locally once the removal is confirmed (or timed out) and tells the parent.
+    /// Clears the pick locally once the removal is confirmed (or timed out), tells the parent, and
+    /// keeps the sheet open with the "Pick removed" notice.
     private func finishRemoval() {
         pendingRemoval = false
         currentVote = nil
         selectedNomineeId = nil
         isVoting = false
-        showVoteSuccess = true
+        justRemovedPick = true
+        successFeedbackCount += 1
         onVoteRemoved?()
+        AccessibilityNotification.Announcement(PickRemovalText.removedNotice).post()
     }
 
     private func castVote() async {
