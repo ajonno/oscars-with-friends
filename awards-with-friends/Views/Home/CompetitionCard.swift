@@ -121,7 +121,7 @@ struct StatusBadge: View {
 extension CompetitionStatus {
     var displayName: String {
         switch self {
-        case .open: return "Open"
+        case .open: return "Active"
         case .locked: return "Voting Closed"
         case .complete: return "Complete"
         case .closed: return "Closed"
