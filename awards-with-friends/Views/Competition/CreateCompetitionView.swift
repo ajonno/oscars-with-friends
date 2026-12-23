@@ -53,7 +53,7 @@ struct CreateCompetitionView: View {
             } header: {
                 Text("Name your competition")
             } footer: {
-                Text("Give your competition a fun name like \"Family Oscar Pool\" or \"Work Predictions\"")
+                Text("Give your competition a fun name like \"Family Awards Pool\" or \"Work Predictions\"")
             }
 
             Section {
@@ -121,7 +121,12 @@ struct CreateCompetitionView: View {
             }
 
             HStack(spacing: 16) {
-                ShareLink(item: "Join my Oscar predictions competition! Use code: \(inviteCode)") {
+                ShareLink(
+                    item: InviteMessage.text(
+                        eventDisplayName: selectedCeremony?.eventDisplayName,
+                        inviteCode: inviteCode
+                    )
+                ) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(.borderedProminent)

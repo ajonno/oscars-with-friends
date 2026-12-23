@@ -88,7 +88,10 @@ struct CompetitionDetailView: View {
                         .buttonStyle(.bordered)
 
                         ShareLink(
-                            item: "Join my Oscar predictions competition! Use code: \(competition.inviteCode)"
+                            item: InviteMessage.text(
+                                eventDisplayName: competition.eventDisplayName,
+                                inviteCode: competition.inviteCode
+                            )
                         ) {
                             Image(systemName: "square.and.arrow.up")
                         }

@@ -21,6 +21,8 @@ struct EventType: Codable, Identifiable {
 @Observable
 final class EventTypeCache {
     static let shared = EventTypeCache()
+    /// Shown when an event type is missing or has not loaded yet.
+    static let unknownDisplayName = "Unknown Event"
 
     private(set) var eventTypes: [EventType] = []
     private(set) var isLoaded = false
@@ -60,9 +62,9 @@ final class EventTypeCache {
 
     /// Get display name for an event type (by slug or document ID)
     func displayName(for eventId: String?) -> String {
-        guard let eventId else { return "Unknown Event" }
+        guard let eventId else { return Self.unknownDisplayName }
         // Try matching by slug first (ceremonies store the slug), then by document ID as fallback
-        return eventTypes.first { $0.slug == eventId || $0.id == eventId }?.displayName ?? "Unknown Event"
+        return eventTypes.first { $0.slug == eventId || $0.id == eventId }?.displayName ?? Self.unknownDisplayName
     }
 
     /// Get color for an event type (by slug or document ID)

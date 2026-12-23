@@ -10,6 +10,7 @@
 		EFCA70022F1CE00000BBBBBB /* CategoryListState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFCA70012F1CE00000BBBBBB /* CategoryListState.swift */; };
 		EFCA70042F1CE00000BBBBBB /* CategoryListViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFCA70032F1CE00000BBBBBB /* CategoryListViews.swift */; };
 		EFD0A1102F1BE00000AAAAAA /* BestPictureCategoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A10F2F1BE00000AAAAAA /* BestPictureCategoryTests.swift */; };
+		7772E918D80EC9DD5DA1F2DA /* InviteMessageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59176B88E6A99B468CB37338 /* InviteMessageTests.swift */; };
 		EFD0A10E2F1BE00000AAAAAA /* BestPictureCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A10D2F1BE00000AAAAAA /* BestPictureCategory.swift */; };
 		EFD0A10C2F1BE00000AAAAAA /* NomineeImageURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */; };
 		EFD0A10A2F1BE00000AAAAAA /* NomineeImageURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD0A1092F1BE00000AAAAAA /* NomineeImageURL.swift */; };
@@ -101,6 +102,7 @@
 		EFCA70012F1CE00000BBBBBB /* CategoryListState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryListState.swift; sourceTree = "<group>"; };
 		EFCA70032F1CE00000BBBBBB /* CategoryListViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryListViews.swift; sourceTree = "<group>"; };
 		EFD0A10F2F1BE00000AAAAAA /* BestPictureCategoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestPictureCategoryTests.swift; sourceTree = "<group>"; };
+		59176B88E6A99B468CB37338 /* InviteMessageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteMessageTests.swift; sourceTree = "<group>"; };
 		EFD0A10D2F1BE00000AAAAAA /* BestPictureCategory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestPictureCategory.swift; sourceTree = "<group>"; };
 		EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineeImageURLTests.swift; sourceTree = "<group>"; };
 		EFD0A1092F1BE00000AAAAAA /* NomineeImageURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NomineeImageURL.swift; sourceTree = "<group>"; };
@@ -386,6 +388,7 @@
 				EFE8F0052F18E00000777777 /* ForegroundPresentationTests.swift */,
 				EFF9A0032F19E00000888888 /* UserProfileSetupTests.swift */,
 				EFD0A10F2F1BE00000AAAAAA /* BestPictureCategoryTests.swift */,
+				59176B88E6A99B468CB37338 /* InviteMessageTests.swift */,
 				EFD0A10B2F1BE00000AAAAAA /* NomineeImageURLTests.swift */,
 				EFD0A1072F1BE00000AAAAAA /* NomineePosterCellStateTests.swift */,
 				EFBC20032F1BE00000AAAAAA /* AuthAttemptTests.swift */,
@@ -583,6 +586,7 @@
 				EFE8F0062F18E00000777777 /* ForegroundPresentationTests.swift in Sources */,
 				EFF9A0042F19E00000888888 /* UserProfileSetupTests.swift in Sources */,
 				EFD0A1102F1BE00000AAAAAA /* BestPictureCategoryTests.swift in Sources */,
+				7772E918D80EC9DD5DA1F2DA /* InviteMessageTests.swift in Sources */,
 				EFD0A10C2F1BE00000AAAAAA /* NomineeImageURLTests.swift in Sources */,
 				EFD0A1082F1BE00000AAAAAA /* NomineePosterCellStateTests.swift in Sources */,
 				EFBC20042F1BE00000AAAAAA /* AuthAttemptTests.swift in Sources */,
